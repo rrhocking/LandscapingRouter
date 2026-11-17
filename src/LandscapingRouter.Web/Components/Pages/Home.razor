@@ -1,0 +1,64 @@
+@page "/"
+@inject IVisitRepository Visits
+@inject TimeProvider Clock
+
+<PageTitle>Day plan</PageTitle>
+<h1>Day plan</h1>
+
+<div class="toolbar">
+    <button @onclick="() => ShiftAsync(-1)">&laquo; Previous day</button>
+    <strong>@date.ToString("dddd, MMM d, yyyy")</strong>
+    <button @onclick="() => ShiftAsync(1)">Next day &raquo;</button>
+</div>
+
+@if (visits is null)
+{
+    <p>Loading...</p>
+}
+else if (visits.Count == 0)
+{
+    <p>No visits planned for this day.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr><th>#</th><th>Customer</th><th>Address</th><th>Minutes</th><th>Notes</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var v in visits)
+            {
+                <tr>
+                    <td>@v.Sequence</td>
+                    <td>@v.Customer?.Name</td>
+                    <td>@v.Customer?.Address</td>
+                    <td>@v.Customer?.ServiceMinutes</td>
+                    <td>@v.Customer?.Notes</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private DateOnly date;
+    private IReadOnlyList<Visit>? visits;
+
+    protected override async Task OnInitializedAsync()
+    {
+        date = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+        await LoadAsync();
+    }
+
+    private async Task ShiftAsync(int days)
+    {
+        date = date.AddDays(days);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        visits = null;
+        visits = await Visits.GetForDateAsync(date);
+    }
+}

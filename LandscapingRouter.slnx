@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LandscapingRouter.Domain/LandscapingRouter.Domain.csproj" />
+    <Project Path="src/LandscapingRouter.Application/LandscapingRouter.Application.csproj" />
+    <Project Path="src/LandscapingRouter.Infrastructure/LandscapingRouter.Infrastructure.csproj" />
+    <Project Path="src/LandscapingRouter.Web/LandscapingRouter.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LandscapingRouter.Tests/LandscapingRouter.Tests.csproj" />
+  </Folder>
+</Solution>

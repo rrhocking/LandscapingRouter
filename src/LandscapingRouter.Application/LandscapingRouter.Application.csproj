@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\LandscapingRouter.Domain\LandscapingRouter.Domain.csproj" />
+  </ItemGroup>
+</Project>

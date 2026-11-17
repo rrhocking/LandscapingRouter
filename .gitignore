@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+*.db
+*.db-shm
+*.db-wal
+# Real connection strings and customer data never go in git
+appsettings.Private.json

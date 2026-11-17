@@ -1,0 +1,41 @@
+@page "/customers"
+@inject ICustomerRepository Repository
+
+<PageTitle>Customers</PageTitle>
+<h1>Customers</h1>
+
+@if (customers is null)
+{
+    <p>Loading...</p>
+}
+else if (customers.Count == 0)
+{
+    <p>No customers yet.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr><th>Name</th><th>Address</th><th>How often</th><th>Usual day</th><th>Minutes</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var c in customers)
+            {
+                <tr>
+                    <td>@c.Name</td>
+                    <td>@c.Address</td>
+                    <td>@c.Frequency</td>
+                    <td>@(c.PreferredDay?.ToString() ?? (c.OneTimeDate?.ToString("MMM d") ?? ""))</td>
+                    <td>@c.ServiceMinutes</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<Customer>? customers;
+
+    protected override async Task OnInitializedAsync()
+        => customers = await Repository.GetActiveAsync();
+}

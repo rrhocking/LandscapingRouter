@@ -1,0 +1,19 @@
+@inherits LayoutComponentBase
+@inject IOptions<AppOptions> AppOptionsAccessor
+
+@if (AppOptionsAccessor.Value.Mode == AppMode.Demo)
+{
+    <div class="demo-banner">Demo mode: every customer and address here is made up.</div>
+}
+
+<header class="topbar">
+    <strong>Landscaping Router</strong>
+    <nav>
+        <NavLink href="" Match="NavLinkMatch.All">Day plan</NavLink>
+        <NavLink href="customers">Customers</NavLink>
+    </nav>
+</header>
+
+<main>
+    @Body
+</main>
