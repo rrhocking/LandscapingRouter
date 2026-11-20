@@ -1,5 +1,7 @@
 # Landscaping Router
 
+[![CI](https://github.com/rrhocking/LandscapingRouter/actions/workflows/build.yml/badge.svg)](https://github.com/rrhocking/LandscapingRouter/actions/workflows/build.yml)
+
 Route planning for a small landscaping crew: weekly recurring customers (every other week, twice a month,
 monthly), one-time jobs (no contracts), and quick changes on the fly. Built with **C# / .NET 10**,
 **Blazor Server**, **EF Core**, and **xUnit**.
@@ -32,8 +34,24 @@ dotnet run --project src/LandscapingRouter.Web --launch-profile Private
 
 1. Copy `src/LandscapingRouter.Web/appsettings.Private.example.json` to `appsettings.Private.json`
    (that file is git-ignored).
-2. Better still, keep the connection string out of files entirely:
-   `dotnet user-secrets set "ConnectionStrings:Default" "<your connection string>" --project src/LandscapingRouter.Web`
+2. Or keep the connection string out of files entirely by setting an environment variable
+   (a double underscore stands for the colon): `ConnectionStrings__Default`.
+
+   Note: .NET user-secrets are only loaded when the environment is named `Development`, so they are not
+   used by the `Demo` and `Private` environments.
+
+### Optional settings
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `App:DepotLatitude` / `App:DepotLongitude` | Where the crew's day starts and ends (the shop) | 34.0232, -84.3616 |
+
+## Screens
+
+- **Day plan:** stops, on-site time and driving distance for a day, with a route map drawn as plain SVG
+  (no map service and no third-party scripts).
+- **Customers:** searchable list with frequency badges.
+- **About:** a short explanation for visitors of the public demo.
 
 ## Architecture
 

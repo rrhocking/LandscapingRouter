@@ -1,4 +1,6 @@
+using System.Globalization;
 using LandscapingRouter.Application;
+using LandscapingRouter.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,7 +25,13 @@ public static class DependencyInjection
         if (mode == AppMode.Demo && !provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Demo mode must use SQLite so fake data can never touch a real database.");
 
-        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new AppOptions { Mode = mode }));
+        // Optional: where the crew's day starts. Falls back to the default if missing or not a number.
+        var defaultDepot = new AppOptions().Depot;
+        var depot = new GeoPoint(
+            double.TryParse(config["App:DepotLatitude"], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ? lat : defaultDepot.Latitude,
+            double.TryParse(config["App:DepotLongitude"], NumberStyles.Float, CultureInfo.InvariantCulture, out var lon) ? lon : defaultDepot.Longitude);
+
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new AppOptions { Mode = mode, Depot = depot }));
         services.TryAddSingleton(TimeProvider.System); // tests can register a fixed clock first
 
         // The one line that swaps databases: everything else depends only on the repository interfaces.

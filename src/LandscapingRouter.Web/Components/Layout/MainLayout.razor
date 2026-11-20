@@ -1,19 +1,27 @@
 @inherits LayoutComponentBase
 @inject IOptions<AppOptions> AppOptionsAccessor
 
+<a class="skip-link" href="#main-content">Skip to main content</a>
+
 @if (AppOptionsAccessor.Value.Mode == AppMode.Demo)
 {
-    <div class="demo-banner">Demo mode: every customer and address here is made up.</div>
+    <div class="demo-banner" role="note">Demo mode: every customer and address here is made up.</div>
 }
 
 <header class="topbar">
-    <strong>Landscaping Router</strong>
-    <nav>
+    <span class="brand">Landscaping Router</span>
+    <nav aria-label="Main">
         <NavLink href="" Match="NavLinkMatch.All">Day plan</NavLink>
         <NavLink href="customers">Customers</NavLink>
+        <NavLink href="about">About</NavLink>
     </nav>
 </header>
 
-<main>
+<main id="main-content">
     @Body
 </main>
+
+<footer class="site-footer">
+    <span>Portfolio project. All data shown is fictional.</span>
+    <a href="https://github.com/rrhocking/LandscapingRouter" target="_blank" rel="noopener noreferrer">Source code on GitHub</a>
+</footer>

@@ -1,40 +1,69 @@
 @page "/customers"
 @inject ICustomerRepository Repository
+@inject IOptions<AppOptions> Options
 
-<PageTitle>Customers</PageTitle>
+<PageTitle>Customers | Landscaping Router</PageTitle>
+
 <h1>Customers</h1>
+
+@if (Options.Value.Mode == AppMode.Demo)
+{
+    <p class="muted">Every customer on this page is generated sample data.</p>
+}
 
 @if (customers is null)
 {
-    <p>Loading...</p>
+    <p class="muted">Loading customers...</p>
 }
 else if (customers.Count == 0)
 {
-    <p>No customers yet.</p>
+    <div class="empty"><p><strong>No customers yet.</strong></p></div>
 }
 else
 {
-    <table>
-        <thead>
-            <tr><th>Name</th><th>Address</th><th>How often</th><th>Usual day</th><th>Minutes</th></tr>
-        </thead>
-        <tbody>
-            @foreach (var c in customers)
-            {
-                <tr>
-                    <td>@c.Name</td>
-                    <td>@c.Address</td>
-                    <td>@c.Frequency</td>
-                    <td>@(c.PreferredDay?.ToString() ?? (c.OneTimeDate?.ToString("MMM d") ?? ""))</td>
-                    <td>@c.ServiceMinutes</td>
-                </tr>
-            }
-        </tbody>
-    </table>
+    <div class="toolbar">
+        <label for="customer-search" class="visually-hidden">Search customers</label>
+        <input id="customer-search" type="search" placeholder="Search by name or address"
+               @bind="search" @bind:event="oninput" />
+        <span class="muted" aria-live="polite">Showing @Filtered.Count() of @customers.Count</span>
+    </div>
+
+    <section class="card">
+        <div class="table-wrap">
+            <table>
+                <caption class="visually-hidden">Customer list</caption>
+                <thead>
+                    <tr><th scope="col">Customer</th><th scope="col">How often</th><th scope="col">Usual day</th><th scope="col">Time</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Filtered)
+                    {
+                        <tr>
+                            <td>
+                                <strong>@c.Name</strong>
+                                <div class="muted small">@c.Address</div>
+                            </td>
+                            <td><span class="badge @Labels.FrequencyCss(c.Frequency)">@Labels.Frequency(c.Frequency)</span></td>
+                            <td>@(c.PreferredDay?.ToString() ?? c.OneTimeDate?.ToString("MMM d", CultureInfo.InvariantCulture) ?? "")</td>
+                            <td>@Labels.Duration(c.ServiceMinutes)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
 }
 
 @code {
     private IReadOnlyList<Customer>? customers;
+    private string search = "";
+
+    private IEnumerable<Customer> Filtered =>
+        string.IsNullOrWhiteSpace(search)
+            ? customers!
+            : customers!.Where(c =>
+                c.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                c.Address.Contains(search, StringComparison.OrdinalIgnoreCase));
 
     protected override async Task OnInitializedAsync()
         => customers = await Repository.GetActiveAsync();

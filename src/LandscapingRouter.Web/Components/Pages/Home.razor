@@ -1,50 +1,96 @@
 @page "/"
 @inject IVisitRepository Visits
+@inject IOptions<AppOptions> Options
 @inject TimeProvider Clock
 
-<PageTitle>Day plan</PageTitle>
+<PageTitle>Day plan | Landscaping Router</PageTitle>
+
 <h1>Day plan</h1>
 
-<div class="toolbar">
-    <button @onclick="() => ShiftAsync(-1)">&laquo; Previous day</button>
-    <strong>@date.ToString("dddd, MMM d, yyyy")</strong>
-    <button @onclick="() => ShiftAsync(1)">Next day &raquo;</button>
+<div class="toolbar" role="group" aria-label="Choose a day">
+    <button type="button" @onclick="() => ShiftAsync(-1)">&laquo; Previous</button>
+    <button type="button" @onclick="TodayAsync">Today</button>
+    <button type="button" @onclick="() => ShiftAsync(1)">Next &raquo;</button>
+    <span class="toolbar-date" aria-live="polite">@date.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)</span>
 </div>
 
 @if (visits is null)
 {
-    <p>Loading...</p>
+    <p class="muted">Loading the day...</p>
 }
 else if (visits.Count == 0)
 {
-    <p>No visits planned for this day.</p>
+    <div class="empty">
+        <p><strong>No stops planned for this day.</strong></p>
+        <p class="muted">Routes are planned Monday to Friday. Try another day.</p>
+    </div>
 }
 else
 {
-    <table>
-        <thead>
-            <tr><th>#</th><th>Customer</th><th>Address</th><th>Minutes</th><th>Notes</th></tr>
-        </thead>
-        <tbody>
-            @foreach (var v in visits)
-            {
-                <tr>
-                    <td>@v.Sequence</td>
-                    <td>@v.Customer?.Name</td>
-                    <td>@v.Customer?.Address</td>
-                    <td>@v.Customer?.ServiceMinutes</td>
-                    <td>@v.Customer?.Notes</td>
-                </tr>
-            }
-        </tbody>
-    </table>
+    <section class="stats" aria-label="Day summary">
+        <div class="stat">
+            <span class="stat-value">@visits.Count</span>
+            <span class="stat-label">Stops</span>
+        </div>
+        <div class="stat">
+            <span class="stat-value">@Labels.Duration(serviceMinutes)</span>
+            <span class="stat-label">On-site time</span>
+        </div>
+        <div class="stat">
+            <span class="stat-value">@miles.ToString("0.0", CultureInfo.InvariantCulture) mi</span>
+            <span class="stat-label">Driving, straight line, round trip</span>
+        </div>
+    </section>
+
+    <div class="two-col">
+        <section class="card">
+            <h2>Route order</h2>
+            <div class="table-wrap">
+                <table>
+                    <caption class="visually-hidden">Stops for the selected day, in route order</caption>
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">Customer</th><th scope="col">How often</th><th scope="col">Time</th><th scope="col">Notes</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var v in visits)
+                        {
+                            <tr>
+                                <td>@v.Sequence</td>
+                                <td>
+                                    <strong>@v.Customer?.Name</strong>
+                                    <div class="muted small">@v.Customer?.Address</div>
+                                </td>
+                                <td>
+                                    @if (v.Customer is not null)
+                                    {
+                                        <span class="badge @Labels.FrequencyCss(v.Customer.Frequency)">@Labels.Frequency(v.Customer.Frequency)</span>
+                                    }
+                                </td>
+                                <td>@(v.Customer is null ? "" : Labels.Duration(v.Customer.ServiceMinutes))</td>
+                                <td>@v.Customer?.Notes</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Route map</h2>
+            <RouteMap Depot="Options.Value.Depot" Visits="visits" />
+        </section>
+    </div>
 }
 
 @code {
     private DateOnly date;
     private IReadOnlyList<Visit>? visits;
+    private int serviceMinutes;
+    private double miles;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync() => await TodayAsync();
+
+    private async Task TodayAsync()
     {
         date = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
         await LoadAsync();
@@ -59,6 +105,14 @@ else
     private async Task LoadAsync()
     {
         visits = null;
-        visits = await Visits.GetForDateAsync(date);
+        var loaded = await Visits.GetForDateAsync(date);
+
+        serviceMinutes = loaded.Sum(v => v.Customer?.ServiceMinutes ?? 0);
+        var km = RouteMetrics.RoundTripKm(
+            Options.Value.Depot,
+            loaded.Where(v => v.Customer is not null).Select(v => v.Customer!.Location));
+        miles = RouteMetrics.KmToMiles(km);
+
+        visits = loaded;
     }
 }

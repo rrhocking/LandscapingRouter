@@ -1,0 +1,41 @@
+@page "/about"
+@inject IOptions<AppOptions> Options
+
+<PageTitle>About | Landscaping Router</PageTitle>
+
+<h1>About this project</h1>
+
+<section class="card prose">
+    <h2>What it is</h2>
+    <p>
+        Landscaping Router is a route planner for a small landscaping crew. Planning a week of routes by hand takes
+        hours, so this project explores how software can build routes that stay steady from week to week and adapt
+        quickly when plans change.
+    </p>
+
+    <h2>What works today</h2>
+    <ul>
+        <li>Customers who are serviced every other week, twice a month, monthly, or just once (no contracts).</li>
+        <li>A planned route for each weekday, ordered to cut driving.</li>
+        <li>A day summary with stops, on-site time and driving distance, plus a route map.</li>
+    </ul>
+
+    <h2>What is coming</h2>
+    <ul>
+        <li>Quick changes during the day: skip a stop, move it, add one, or say the crew is running late.</li>
+        <li>Voice commands and a phone-friendly view for the field.</li>
+        <li>Real driving times and a stronger route optimizer.</li>
+    </ul>
+
+    <h2>Built with</h2>
+    <p>C# and .NET 10, Blazor Server, Entity Framework Core, SQLite, xUnit, and GitHub Actions.</p>
+
+    @if (Options.Value.Mode == AppMode.Demo)
+    {
+        <h2>About the data</h2>
+        <p>
+            This is a public demo. Every customer, address and route is made up. The demo resets itself whenever it
+            restarts, and nothing you do here is saved.
+        </p>
+    }
+</section>
