@@ -8,7 +8,7 @@ namespace LandscapingRouter.Infrastructure;
 /// <summary>
 /// Creates fake customers and a few weeks of planned routes. Refuses to run outside Demo mode.
 /// A fixed random seed means the demo looks identical every time.
-/// NOTE: the coordinates are synthetic placeholders scattered around a center point.
+/// NOTE: the coordinates are synthetic placeholders scattered around the configured depot.
 /// Replace them with real public-place addresses (parks, libraries) before a public demo.
 /// </summary>
 public sealed class DemoDataSeeder(
@@ -17,8 +17,6 @@ public sealed class DemoDataSeeder(
     TimeProvider clock,
     WeekPlanner planner)
 {
-    private static readonly GeoPoint Depot = new(34.0232, -84.3616);
-
     private static readonly string[] SampleNotes =
     [
         "Gate code needed (sample)",
@@ -36,8 +34,9 @@ public sealed class DemoDataSeeder(
         await using var db = await factory.CreateDbContextAsync(ct);
         if (await db.Customers.AnyAsync(ct)) return;
 
+        var depot = options.Value.Depot;
         var monday = StartOfWeek(DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
-        var customers = BuildCustomers(monday);
+        var customers = BuildCustomers(monday, depot);
         var crew = new Crew { Name = "Crew 1", Size = 2 };
 
         db.Customers.AddRange(customers);
@@ -45,7 +44,7 @@ public sealed class DemoDataSeeder(
         await db.SaveChangesAsync(ct); // saves first, so the database assigns the ids the visits need
 
         for (var week = 0; week < 4; week++)
-            db.Visits.AddRange(planner.PlanWeek(monday.AddDays(7 * week), customers, crew, Depot));
+            db.Visits.AddRange(planner.PlanWeek(monday.AddDays(7 * week), customers, crew, depot));
 
         await db.SaveChangesAsync(ct);
     }
@@ -56,7 +55,7 @@ public sealed class DemoDataSeeder(
         return date.AddDays(-daysSinceMonday);
     }
 
-    private static List<Customer> BuildCustomers(DateOnly monday)
+    private static List<Customer> BuildCustomers(DateOnly monday, GeoPoint depot)
     {
         var rng = new Random(42);
         var customers = new List<Customer>();
@@ -67,8 +66,8 @@ public sealed class DemoDataSeeder(
             {
                 Name = $"Sample Customer {i:00}",
                 Address = $"Sample public site {i:00}",
-                Latitude = Depot.Latitude + (rng.NextDouble() - 0.5) * 0.12,
-                Longitude = Depot.Longitude + (rng.NextDouble() - 0.5) * 0.14,
+                Latitude = depot.Latitude + (rng.NextDouble() - 0.5) * 0.12,
+                Longitude = depot.Longitude + (rng.NextDouble() - 0.5) * 0.14,
                 ServiceMinutes = 20 + 5 * rng.Next(0, 9),
                 Notes = SampleNotes[rng.Next(SampleNotes.Length)],
                 Frequency = i switch

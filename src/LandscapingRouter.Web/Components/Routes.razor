@@ -4,6 +4,10 @@
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
     <NotFound>
-        <p>Sorry, there is nothing at this address.</p>
+        <LayoutView Layout="typeof(Layout.MainLayout)">
+            <h1>Page not found</h1>
+            <p>There is nothing at this address.</p>
+            <p><a href="">Go to the day plan</a></p>
+        </LayoutView>
     </NotFound>
 </Router>

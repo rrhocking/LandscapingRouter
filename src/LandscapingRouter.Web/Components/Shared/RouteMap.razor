@@ -1,0 +1,97 @@
+
+@* A small map drawn as plain SVG: no map service, no external scripts, nothing leaves the browser. *@
+
+@if (markers.Count == 0)
+{
+    <p class="muted">No stops to draw.</p>
+}
+else
+{
+    <svg class="route-map" viewBox="0 0 @F(Width) @F(Height)" role="img" aria-label="@description">
+        <polyline class="route-line" points="@linePoints" />
+        <g class="depot">
+            <rect x="@F(depotX - 8)" y="@F(depotY - 8)" width="16" height="16" rx="3">
+                <title>Shop (start and end of the day)</title>
+            </rect>
+        </g>
+        @foreach (var m in markers)
+        {
+            <g class="stop">
+                <circle cx="@F(m.X)" cy="@F(m.Y)" r="11">
+                    <title>@(m.Number). @m.Name</title>
+                </circle>
+                <text x="@F(m.X)" y="@F(m.Y + 4)" text-anchor="middle">@m.Number</text>
+            </g>
+        }
+    </svg>
+    <p class="muted small">Square = the shop. Numbers = stops in order. Lines are straight, not real roads.</p>
+}
+
+@code {
+    private const double Width = 420;
+    private const double Height = 340;
+    private const double Padding = 28;
+
+    [Parameter, EditorRequired] public GeoPoint Depot { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<Visit> Visits { get; set; } = [];
+
+    private sealed record Marker(double X, double Y, int Number, string Name);
+
+    private readonly List<Marker> markers = [];
+    private string linePoints = "";
+    private string description = "";
+    private double depotX;
+    private double depotY;
+
+    protected override void OnParametersSet()
+    {
+        markers.Clear();
+        linePoints = "";
+
+        var stops = Visits
+            .Where(v => v.Customer is not null)
+            .OrderBy(v => v.Sequence)
+            .ToList();
+
+        if (stops.Count == 0) return;
+
+        var points = stops.Select(v => v.Customer!.Location).Append(Depot).ToList();
+
+        // Longitude degrees are narrower than latitude degrees away from the equator,
+        // so scale longitude by cos(latitude) to keep the shape of the map honest.
+        var cosLat = Math.Cos(Depot.Latitude * Math.PI / 180);
+        var minLon = points.Min(p => p.Longitude);
+        var maxLon = points.Max(p => p.Longitude);
+        var minLat = points.Min(p => p.Latitude);
+        var maxLat = points.Max(p => p.Latitude);
+
+        var spanX = Math.Max((maxLon - minLon) * cosLat, 1e-6);
+        var spanY = Math.Max(maxLat - minLat, 1e-6);
+        var scale = Math.Min((Width - 2 * Padding) / spanX, (Height - 2 * Padding) / spanY);
+        var offsetX = (Width - spanX * scale) / 2;
+        var offsetY = (Height - spanY * scale) / 2;
+
+        (double X, double Y) Project(GeoPoint p) =>
+            (offsetX + (p.Longitude - minLon) * cosLat * scale,
+             Height - (offsetY + (p.Latitude - minLat) * scale));
+
+        var depotXy = Project(Depot);
+        depotX = depotXy.X;
+        depotY = depotXy.Y;
+
+        var path = new List<string> { $"{F(depotX)},{F(depotY)}" };
+        foreach (var stop in stops)
+        {
+            var xy = Project(stop.Customer!.Location);
+            markers.Add(new Marker(xy.X, xy.Y, stop.Sequence, stop.Customer.Name));
+            path.Add($"{F(xy.X)},{F(xy.Y)}");
+        }
+        path.Add($"{F(depotX)},{F(depotY)}");
+
+        linePoints = string.Join(" ", path);
+        description = $"Route map showing {stops.Count} stops in order, starting and ending at the shop.";
+    }
+
+    // Invariant culture, so a computer set to a language that uses commas for decimals still draws correctly.
+    private static string F(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+}

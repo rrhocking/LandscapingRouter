@@ -1,0 +1,33 @@
+name: CI
+
+# Run on every push to main and on every pull request targeting main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read   # the workflow only needs to read the code
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest   # a fresh Linux machine that GitHub provides for each run
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Install the .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore packages
+        run: dotnet restore LandscapingRouter.slnx
+
+      - name: Build
+        run: dotnet build LandscapingRouter.slnx --no-restore --configuration Release
+
+      - name: Test
+        run: dotnet test LandscapingRouter.slnx --no-build --configuration Release --verbosity normal
