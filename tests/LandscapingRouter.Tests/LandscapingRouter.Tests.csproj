@@ -15,9 +15,4 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\LandscapingRouter.Infrastructure\LandscapingRouter.Infrastructure.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <None Update="Settings.job">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-  </ItemGroup>
 </Project>
