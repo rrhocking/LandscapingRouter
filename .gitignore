@@ -7,3 +7,6 @@ obj/
 *.db-wal
 # Real connection strings and customer data never go in git
 appsettings.Private.json
+
+# Visual Studio publish profiles list Azure subscription and resource names
+**/Properties/PublishProfiles/
