@@ -7,6 +7,10 @@ public class Customer
     public string Address { get; set; } = "";
     public double Latitude { get; set; }
     public double Longitude { get; set; }
+
+    /// <summary>What kind of place this is (library, school, park...). Null when not recorded, as for most real customers.</summary>
+    public PlaceKind? Kind { get; set; }
+
     public VisitFrequency Frequency { get; set; }
 
     /// <summary>Usual weekday for repeat customers. Null for one-time jobs.</summary>

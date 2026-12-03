@@ -18,6 +18,7 @@ public class RoutingDbContext(DbContextOptions<RoutingDbContext> options) : DbCo
             e.Property(c => c.Address).IsRequired().HasMaxLength(250);
             e.Property(c => c.Notes).HasMaxLength(500);
             e.Property(c => c.Frequency).HasConversion<string>().HasMaxLength(30);
+            e.Property(c => c.Kind).HasConversion<string>().HasMaxLength(30);
         });
 
         modelBuilder.Entity<Crew>(e => e.Property(c => c.Name).IsRequired().HasMaxLength(80));

@@ -23,6 +23,25 @@ public static class Labels
         _ => ""
     };
 
+    public static string Kind(PlaceKind? kind) => kind switch
+    {
+        PlaceKind.Library => "Library",
+        PlaceKind.School => "School",
+        PlaceKind.Park => "Park",
+        PlaceKind.CivicBuilding => "Public building",
+        PlaceKind.Landmark => "Landmark",
+        _ => ""
+    };
+
+    public static string KindCss(PlaceKind? kind) => kind switch
+    {
+        PlaceKind.Library => "badge-blue",
+        PlaceKind.School => "badge-amber",
+        PlaceKind.Park => "badge-green",
+        PlaceKind.CivicBuilding => "badge-purple",
+        _ => ""
+    };
+
     public static string Duration(int minutes)
     {
         var hours = minutes / 60;
