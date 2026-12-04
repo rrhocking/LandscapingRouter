@@ -2,8 +2,8 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-@* A real street map under the route drawing. Leaflet and OpenStreetMap do the drawing in the browser;
-   this component only passes in the stops and handles the show/hide button. *@
+@* The route on a real street map. Leaflet and OpenStreetMap do the drawing in the browser;
+   this component only passes in the stops and handles the show/hide and fit buttons. *@
 
 <div class="street-map-panel">
     <div class="street-map-bar">
@@ -18,7 +18,7 @@
 
     @if (status == MapStatus.Failed)
     {
-        <p class="muted small">The street map could not load. The route drawing above still works.</p>
+        <p class="muted small">The street map could not load. Check the internet connection and reload the page.</p>
     }
 
     <div id="street-map-canvas" class="street-map" @ref="canvas" hidden="@(!expanded)"
@@ -76,7 +76,7 @@
         catch (JSDisconnectedException) { return; }
         catch (JSException)
         {
-            // Leaflet or the module could not load (offline, blocked, wrong hash). The SVG route map still works.
+            // Leaflet or the module could not load (offline, blocked, wrong hash). Show a message instead of a blank box.
             status = MapStatus.Failed;
         }
 

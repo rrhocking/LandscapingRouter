@@ -124,15 +124,8 @@ tbody tr:hover { background: var(--green-50); }
 .badge-purple { background: #ede9fe; color: #5521b5; border-color: #d4c9fb; }
 .badge-amber  { background: #fef3c7; color: #7a4a00; border-color: #f4dc8f; }
 
-/* Route map */
-.route-map { width: 100%; height: auto; background: var(--green-50); border: 1px solid var(--line); border-radius: 8px; }
-.route-line { fill: none; stroke: #7aa886; stroke-width: 2; stroke-dasharray: 5 4; }
-.route-map .stop circle { fill: var(--green-700); stroke: #fff; stroke-width: 2; }
-.route-map .stop text { fill: #fff; font-size: 11px; font-weight: 700; pointer-events: none; }
-.route-map .depot rect { fill: #b45309; stroke: #fff; stroke-width: 2; }
-
 /* Street map (Leaflet draws the map itself; these are our markers and layout) */
-.street-map-panel { margin-top: 1rem; }
+.street-map-panel { margin-top: .25rem; }
 .street-map-bar { display: flex; gap: .5rem; margin-bottom: .5rem; }
 .street-map { height: 380px; border: 1px solid var(--line); border-radius: 8px; }
 .street-map[hidden] { display: none; }
