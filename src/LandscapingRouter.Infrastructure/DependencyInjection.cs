@@ -31,9 +31,9 @@ public static class DependencyInjection
             double.TryParse(config["App:DepotLatitude"], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ? lat : defaultDepot.Latitude,
             double.TryParse(config["App:DepotLongitude"], NumberStyles.Float, CultureInfo.InvariantCulture, out var lon) ? lon : defaultDepot.Longitude);
 
-        // Optional: the street map. Missing or unreadable means "follow the mode": on for the public demo
-        // (public places only), off for Private (real customers) unless someone deliberately turns it on.
-        var showStreetMap = bool.TryParse(config["App:ShowStreetMap"], out var map) ? map : mode == AppMode.Demo;
+        // Optional: the street map. On by default in every mode. Only an explicit false turns it off;
+        // a missing or unreadable value keeps it on.
+        var showStreetMap = !bool.TryParse(config["App:ShowStreetMap"], out var map) || map;
 
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(
             new AppOptions { Mode = mode, Depot = depot, ShowStreetMap = showStreetMap }));

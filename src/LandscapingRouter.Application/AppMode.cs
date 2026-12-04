@@ -21,8 +21,8 @@ public sealed class AppOptions
 
     /// <summary>
     /// Show the day's route on a real street map on the Home page. The browser then downloads map tiles from an outside
-    /// service (OpenStreetMap), which learns which area is viewed, so this is off unless it is switched on.
-    /// Configurable through App:ShowStreetMap; when not set, it is on in Demo mode and off in Private mode.
+    /// service (OpenStreetMap), which learns which area is viewed. On by default; set App:ShowStreetMap to false
+    /// to turn it off, for example if real customer locations should not be shown on an outside map.
     /// </summary>
-    public bool ShowStreetMap { get; init; }
+    public bool ShowStreetMap { get; init; } = true;
 }

@@ -7,7 +7,7 @@
 // - Customer names are passed to Leaflet as DOM text nodes, never as HTML strings, so a name like
 //   "<script>" is shown as text and cannot run.
 // - The browser downloads map tiles from tile.openstreetmap.org. That server learns which area is
-//   being viewed (and the visitor's IP address), which is why the map is off by default in Private mode.
+//   being viewed (and the visitor's IP address). App:ShowStreetMap=false turns the map off.
 
 const LEAFLET_CSS = {
     url: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css",

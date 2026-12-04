@@ -42,12 +42,13 @@ public sealed class DemoAndPrivateModeTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Demo", null, true)]        // the public demo shows the street map by default
-    [InlineData("Private", null, false)]    // real customers: off unless someone switches it on
-    [InlineData("Private", "true", true)]   // a deliberate choice is respected
+    [InlineData("Demo", null, true)]         // on by default in every mode
+    [InlineData("Private", null, true)]
+    [InlineData("Private", "false", false)]  // only an explicit false turns it off
     [InlineData("Demo", "false", false)]
-    [InlineData("Private", "banana", false)] // an unreadable value falls back to the mode's safe default
-    public void Street_map_setting_follows_the_mode_unless_set(string mode, string? setting, bool expected)
+    [InlineData("Private", "true", true)]
+    [InlineData("Private", "banana", true)]  // an unreadable value keeps the default
+    public void Street_map_is_on_by_default_and_only_an_explicit_false_turns_it_off(string mode, string? setting, bool expected)
     {
         using var sp = Build(mode, showStreetMap: setting);
 
