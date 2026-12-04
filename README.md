@@ -48,8 +48,9 @@ dotnet run --project src/LandscapingRouter.Web --launch-profile Private
 
 ## Screens
 
-- **Day plan:** stops, on-site time and driving distance for a day, with the route on a street map (OpenStreetMap, drawn by Leaflet)
-  (no map service and no third-party scripts).
+- **Day plan:** stops, on-site time and driving distance for a day, with the route on a street map (OpenStreetMap tiles, drawn by Leaflet).
+  The map loads Leaflet from a CDN with an integrity hash and tiles from OpenStreetMap, so it is on by default
+  only in Demo mode (public places) and off by default in Private mode (`App:ShowStreetMap` changes it).
 - **Customers:** searchable list with frequency badges.
 - **About:** a short explanation for visitors of the public demo.
 
