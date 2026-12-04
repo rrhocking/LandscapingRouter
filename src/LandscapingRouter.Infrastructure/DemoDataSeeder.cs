@@ -6,10 +6,9 @@ using Microsoft.Extensions.Options;
 namespace LandscapingRouter.Infrastructure;
 
 /// <summary>
-/// Creates fake customers and a few weeks of planned routes. Refuses to run outside Demo mode.
-/// A fixed random seed means the demo looks identical every time.
-/// NOTE: the coordinates are synthetic placeholders scattered around the configured depot.
-/// Replace them with real public-place addresses (parks, libraries) before a public demo.
+/// Creates demo customers and a few weeks of planned routes. Refuses to run outside Demo mode.
+/// The customers sit on real public places (see <see cref="DemoPlaces"/>); their schedules, visit lengths
+/// and notes are made up. A fixed random seed means the demo looks identical every time.
 /// </summary>
 public sealed class DemoDataSeeder(
     IDbContextFactory<RoutingDbContext> factory,
@@ -36,7 +35,7 @@ public sealed class DemoDataSeeder(
 
         var depot = options.Value.Depot;
         var monday = StartOfWeek(DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
-        var customers = BuildCustomers(monday, depot);
+        var customers = BuildCustomers(monday);
         var crew = new Crew { Name = "Crew 1", Size = 2 };
 
         db.Customers.AddRange(customers);
@@ -55,19 +54,21 @@ public sealed class DemoDataSeeder(
         return date.AddDays(-daysSinceMonday);
     }
 
-    private static List<Customer> BuildCustomers(DateOnly monday, GeoPoint depot)
+    private static List<Customer> BuildCustomers(DateOnly monday)
     {
         var rng = new Random(42);
         var customers = new List<Customer>();
 
-        for (var i = 1; i <= 30; i++)
+        for (var i = 1; i <= DemoPlaces.All.Count; i++)
         {
+            var place = DemoPlaces.All[i - 1];
             customers.Add(new Customer
             {
-                Name = $"Sample Customer {i:00}",
-                Address = $"Sample public site {i:00}",
-                Latitude = depot.Latitude + (rng.NextDouble() - 0.5) * 0.12,
-                Longitude = depot.Longitude + (rng.NextDouble() - 0.5) * 0.14,
+                Name = place.Name,
+                Address = place.Address,
+                Kind = place.Kind,
+                Latitude = place.Latitude,
+                Longitude = place.Longitude,
                 ServiceMinutes = 20 + 5 * rng.Next(0, 9),
                 Notes = SampleNotes[rng.Next(SampleNotes.Length)],
                 Frequency = i switch

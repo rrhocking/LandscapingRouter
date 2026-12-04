@@ -8,7 +8,7 @@
 
 @if (Options.Value.Mode == AppMode.Demo)
 {
-    <p class="muted">Every customer on this page is generated sample data.</p>
+    <p class="muted">These are real public places in Roswell, Alpharetta and Milton. The schedules, visit lengths and notes are made up.</p>
 }
 
 @if (customers is null)
@@ -23,7 +23,7 @@ else
 {
     <div class="toolbar">
         <label for="customer-search" class="visually-hidden">Search customers</label>
-        <input id="customer-search" type="search" placeholder="Search by name or address"
+        <input id="customer-search" type="search" placeholder="Search by name, address or type"
                @bind="search" @bind:event="oninput" />
         <span class="muted" aria-live="polite">Showing @Filtered.Count() of @customers.Count</span>
     </div>
@@ -33,7 +33,7 @@ else
             <table>
                 <caption class="visually-hidden">Customer list</caption>
                 <thead>
-                    <tr><th scope="col">Customer</th><th scope="col">How often</th><th scope="col">Usual day</th><th scope="col">Time</th></tr>
+                    <tr><th scope="col">Customer</th><th scope="col">Type</th><th scope="col">How often</th><th scope="col">Usual day</th><th scope="col">Time</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var c in Filtered)
@@ -42,6 +42,12 @@ else
                             <td>
                                 <strong>@c.Name</strong>
                                 <div class="muted small">@c.Address</div>
+                            </td>
+                            <td>
+                                @if (c.Kind is not null)
+                                {
+                                    <span class="badge @Labels.KindCss(c.Kind)">@Labels.Kind(c.Kind)</span>
+                                }
                             </td>
                             <td><span class="badge @Labels.FrequencyCss(c.Frequency)">@Labels.Frequency(c.Frequency)</span></td>
                             <td>@(c.PreferredDay?.ToString() ?? c.OneTimeDate?.ToString("MMM d", CultureInfo.InvariantCulture) ?? "")</td>
@@ -63,7 +69,8 @@ else
             ? customers!
             : customers!.Where(c =>
                 c.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                c.Address.Contains(search, StringComparison.OrdinalIgnoreCase));
+                c.Address.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                Labels.Kind(c.Kind).Contains(search, StringComparison.OrdinalIgnoreCase));
 
     protected override async Task OnInitializedAsync()
         => customers = await Repository.GetActiveAsync();

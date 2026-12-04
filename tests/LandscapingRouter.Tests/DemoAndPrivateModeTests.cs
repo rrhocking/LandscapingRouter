@@ -65,6 +65,27 @@ public sealed class DemoAndPrivateModeTests : IDisposable
     }
 
     [Fact]
+    public async Task Demo_mode_seeds_real_public_places_with_a_type()
+    {
+        await using var sp = Build("Demo");
+        await sp.InitializeDatabaseAsync();
+
+        await using var db = await sp.GetRequiredService<IDbContextFactory<RoutingDbContext>>().CreateDbContextAsync();
+        var customers = await db.Customers.AsNoTracking().ToListAsync();
+
+        // The type survives the round trip through the database (stored as text, read back as the enum).
+        Assert.All(customers, c => Assert.NotNull(c.Kind));
+        Assert.Equal(customers.Count, customers.Select(c => c.Name).Distinct().Count());
+
+        // Every place sits inside the Roswell, Alpharetta and Milton area, not at a synthetic point.
+        Assert.All(customers, c =>
+        {
+            Assert.InRange(c.Latitude, 34.00, 34.13);
+            Assert.InRange(c.Longitude, -84.38, -84.25);
+        });
+    }
+
+    [Fact]
     public async Task Demo_mode_resets_to_the_same_data_on_every_start()
     {
         await using (var first = Build("Demo")) await first.InitializeDatabaseAsync();
