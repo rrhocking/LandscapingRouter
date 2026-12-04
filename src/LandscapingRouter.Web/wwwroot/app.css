@@ -130,3 +130,16 @@ tbody tr:hover { background: var(--green-50); }
 .route-map .stop circle { fill: var(--green-700); stroke: #fff; stroke-width: 2; }
 .route-map .stop text { fill: #fff; font-size: 11px; font-weight: 700; pointer-events: none; }
 .route-map .depot rect { fill: #b45309; stroke: #fff; stroke-width: 2; }
+
+/* Street map (Leaflet draws the map itself; these are our markers and layout) */
+.street-map-panel { margin-top: 1rem; }
+.street-map-bar { display: flex; gap: .5rem; margin-bottom: .5rem; }
+.street-map { height: 380px; border: 1px solid var(--line); border-radius: 8px; }
+.street-map[hidden] { display: none; }
+.sm-stop {
+    display: flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--green-700); color: #fff; border: 2px solid #fff;
+    font-size: 12px; font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
+}
+.sm-depot { width: 18px; height: 18px; border-radius: 3px; background: #b45309; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }

@@ -18,4 +18,11 @@ public sealed class AppOptions
 
     /// <summary>Where the crew's day starts and ends (the shop). Configurable through App:DepotLatitude / App:DepotLongitude.</summary>
     public GeoPoint Depot { get; init; } = new(34.0232, -84.3616);
+
+    /// <summary>
+    /// Show a real street map under the route drawing. The browser then downloads map tiles from an outside
+    /// service (OpenStreetMap), which learns which area is viewed, so this is off unless it is switched on.
+    /// Configurable through App:ShowStreetMap; when not set, it is on in Demo mode and off in Private mode.
+    /// </summary>
+    public bool ShowStreetMap { get; init; }
 }

@@ -1,0 +1,124 @@
+@using Microsoft.JSInterop
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* A real street map under the route drawing. Leaflet and OpenStreetMap do the drawing in the browser;
+   this component only passes in the stops and handles the show/hide button. *@
+
+<div class="street-map-panel">
+    <div class="street-map-bar">
+        <button type="button" aria-expanded="@expanded" aria-controls="street-map-canvas" @onclick="Toggle">
+            @(expanded ? "Hide street map" : "Show street map")
+        </button>
+        @if (expanded && status == MapStatus.Ready)
+        {
+            <button type="button" @onclick="FitAsync">Fit route</button>
+        }
+    </div>
+
+    @if (status == MapStatus.Failed)
+    {
+        <p class="muted small">The street map could not load. The route drawing above still works.</p>
+    }
+
+    <div id="street-map-canvas" class="street-map" @ref="canvas" hidden="@(!expanded)"
+         role="region" aria-label="Street map of the route"></div>
+</div>
+
+@code {
+    private enum MapStatus { Starting, Ready, Failed }
+
+    private sealed record Stop(double Lat, double Lon, int Number, string Name);
+
+    [Parameter, EditorRequired] public GeoPoint Depot { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<Visit> Visits { get; set; } = [];
+
+    private ElementReference canvas;
+    private IJSObjectReference? module;
+    private IReadOnlyList<Visit>? pushedVisits;
+    private bool expanded = true;
+    private bool needsRefresh;
+    private MapStatus status = MapStatus.Starting;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The browser elements only exist after the first render, so the map is created here, not earlier.
+        if (firstRender)
+        {
+            await StartAsync();
+            return;
+        }
+
+        if (module is null || status != MapStatus.Ready) return;
+
+        try
+        {
+            if (!ReferenceEquals(Visits, pushedVisits)) await PushStopsAsync();
+
+            if (needsRefresh)
+            {
+                needsRefresh = false;
+                await module.InvokeVoidAsync("refresh", canvas);
+            }
+        }
+        catch (JSDisconnectedException) { } // the browser tab went away
+    }
+
+    private async Task StartAsync()
+    {
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/street-map.js");
+            await module.InvokeVoidAsync("create", canvas, Depot.Latitude, Depot.Longitude);
+            status = MapStatus.Ready;
+            await PushStopsAsync();
+        }
+        catch (JSDisconnectedException) { return; }
+        catch (JSException)
+        {
+            // Leaflet or the module could not load (offline, blocked, wrong hash). The SVG route map still works.
+            status = MapStatus.Failed;
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task PushStopsAsync()
+    {
+        pushedVisits = Visits;
+
+        var stops = Visits
+            .Where(v => v.Customer is not null)
+            .OrderBy(v => v.Sequence)
+            .Select(v => new Stop(v.Customer!.Latitude, v.Customer.Longitude, v.Sequence, v.Customer.Name))
+            .ToList();
+
+        await module!.InvokeVoidAsync("setStops", canvas, stops);
+    }
+
+    private void Toggle()
+    {
+        expanded = !expanded;
+        if (expanded) needsRefresh = true; // a hidden map has no size, so it must re-measure when shown
+    }
+
+    private async Task FitAsync()
+    {
+        if (module is null) return;
+        try { await module.InvokeVoidAsync("fit", canvas); }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null) return;
+
+        try
+        {
+            await module.InvokeVoidAsync("destroy", canvas);
+            await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+    }
+}

@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace LandscapingRouter.Tests;
 
@@ -18,12 +19,13 @@ public sealed class DemoAndPrivateModeTests : IDisposable
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
-    private ServiceProvider Build(string mode, string provider = "Sqlite")
+    private ServiceProvider Build(string mode, string provider = "Sqlite", string? showStreetMap = null)
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["App:Mode"] = mode,
             ["Database:Provider"] = provider,
+            ["App:ShowStreetMap"] = showStreetMap,
             ["ConnectionStrings:Default"] = provider == "Sqlite" ? $"Data Source={_dbFile}" : "Server=ignored;Database=ignored"
         }).Build();
 
@@ -37,6 +39,19 @@ public sealed class DemoAndPrivateModeTests : IDisposable
     {
         await using var db = await sp.GetRequiredService<IDbContextFactory<RoutingDbContext>>().CreateDbContextAsync();
         return await db.Customers.CountAsync();
+    }
+
+    [Theory]
+    [InlineData("Demo", null, true)]        // the public demo shows the street map by default
+    [InlineData("Private", null, false)]    // real customers: off unless someone switches it on
+    [InlineData("Private", "true", true)]   // a deliberate choice is respected
+    [InlineData("Demo", "false", false)]
+    [InlineData("Private", "banana", false)] // an unreadable value falls back to the mode's safe default
+    public void Street_map_setting_follows_the_mode_unless_set(string mode, string? setting, bool expected)
+    {
+        using var sp = Build(mode, showStreetMap: setting);
+
+        Assert.Equal(expected, sp.GetRequiredService<IOptions<AppOptions>>().Value.ShowStreetMap);
     }
 
     [Fact]
