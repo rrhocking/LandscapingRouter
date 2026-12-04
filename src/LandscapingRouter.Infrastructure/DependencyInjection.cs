@@ -31,7 +31,12 @@ public static class DependencyInjection
             double.TryParse(config["App:DepotLatitude"], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ? lat : defaultDepot.Latitude,
             double.TryParse(config["App:DepotLongitude"], NumberStyles.Float, CultureInfo.InvariantCulture, out var lon) ? lon : defaultDepot.Longitude);
 
-        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new AppOptions { Mode = mode, Depot = depot }));
+        // Optional: the street map. On by default in every mode. Only an explicit false turns it off;
+        // a missing or unreadable value keeps it on.
+        var showStreetMap = !bool.TryParse(config["App:ShowStreetMap"], out var map) || map;
+
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(
+            new AppOptions { Mode = mode, Depot = depot, ShowStreetMap = showStreetMap }));
         services.TryAddSingleton(TimeProvider.System); // tests can register a fixed clock first
 
         // The one line that swaps databases: everything else depends only on the repository interfaces.

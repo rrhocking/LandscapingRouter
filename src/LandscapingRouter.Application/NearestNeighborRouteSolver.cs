@@ -7,8 +7,12 @@ namespace LandscapingRouter.Application;
 /// Not optimal, but fast and easy to explain. Later we can add an OR-Tools
 /// implementation of IRouteSolver without touching any caller.
 /// </summary>
+/// 
+
 public sealed class NearestNeighborRouteSolver : IRouteSolver
 {
+
+    //***This engine where the routes are created. 
     public IReadOnlyList<Customer> Sequence(IReadOnlyList<Customer> stops, GeoPoint start)
     {
         var remaining = stops.ToList(); // copy, so we never mutate the caller's list

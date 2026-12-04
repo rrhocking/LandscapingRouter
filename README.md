@@ -48,8 +48,9 @@ dotnet run --project src/LandscapingRouter.Web --launch-profile Private
 
 ## Screens
 
-- **Day plan:** stops, on-site time and driving distance for a day, with a route map drawn as plain SVG
-  (no map service and no third-party scripts).
+- **Day plan:** stops, on-site time and driving distance for a day, with the route on a street map (OpenStreetMap tiles, drawn by Leaflet).
+  The map loads Leaflet from a CDN with an integrity hash and tiles from OpenStreetMap, so an outside server
+  sees which area is viewed. It is on by default; set `App:ShowStreetMap` to `false` to turn it off.
 - **Customers:** searchable list with frequency badges.
 - **About:** a short explanation for visitors of the public demo.
 

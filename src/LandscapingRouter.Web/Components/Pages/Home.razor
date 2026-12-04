@@ -77,7 +77,14 @@ else
 
         <section class="card">
             <h2>Route map</h2>
-            <RouteMap Depot="Options.Value.Depot" Visits="visits" />
+            @if (Options.Value.ShowStreetMap)
+            {
+                <StreetMap Depot="Options.Value.Depot" Visits="visits" />
+            }
+            else
+            {
+                <p class="muted">The street map is switched off. It can be turned on in the app settings.</p>
+            }
         </section>
     </div>
 }
