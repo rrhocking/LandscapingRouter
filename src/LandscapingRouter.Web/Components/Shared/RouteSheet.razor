@@ -1,0 +1,96 @@
+@inject IOptions<AppOptions> Options
+
+@* A plain, black-and-white version of the day's route for printing. It is hidden on screen and only shown when the
+   page is printed (see the @media print rules in app.css). Everything is written with normal Razor output, which
+   HTML-encodes it, so a customer name, address or note can never inject markup into the page. *@
+
+@if (rows.Count > 0)
+{
+    <section class="print-sheet" aria-label="Printable route sheet">
+        <h1>Route sheet</h1>
+        <p class="print-date">@Date.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)</p>
+
+        @if (Options.Value.Mode == AppMode.Demo)
+        {
+            <p class="print-demo">Demo data: every customer and address here is made up.</p>
+        }
+
+        <p class="print-summary">
+            @rows.Count @(rows.Count == 1 ? "stop" : "stops"),
+            @Labels.Duration(ServiceMinutes) on site,
+            about @Miles.ToString("0.0", CultureInfo.InvariantCulture) miles of driving.
+        </p>
+
+        <table class="print-table">
+            <caption class="visually-hidden">Stops for the day in route order, with a box to tick off each one</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Done</th>
+                    <th scope="col">#</th>
+                    <th scope="col">Customer and address</th>
+                    <th scope="col">Time on site</th>
+                    <th scope="col">Miles from previous</th>
+                    <th scope="col">Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr class="print-depot">
+                    <td></td><td></td>
+                    <td colspan="4">Start at the depot</td>
+                </tr>
+                @foreach (var row in rows)
+                {
+                    <tr>
+                        <td><span class="sheet-check"></span></td>
+                        <td>@row.Sequence</td>
+                        <td>
+                            <strong>@row.Customer.Name</strong>
+                            <div>@row.Customer.Address</div>
+                        </td>
+                        <td>@Labels.Duration(row.Customer.ServiceMinutes)</td>
+                        <td>@Format(row.LegMiles)</td>
+                        <td>@row.Customer.Notes</td>
+                    </tr>
+                }
+                <tr class="print-depot">
+                    <td></td><td></td>
+                    <td>Return to the depot</td>
+                    <td></td>
+                    <td>@Format(returnMiles)</td>
+                    <td></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <p class="print-note">Distances are straight lines between stops, not road distances.</p>
+    </section>
+}
+
+@code {
+    private sealed record Row(int Sequence, Customer Customer, double LegMiles);
+
+    [Parameter, EditorRequired] public DateOnly Date { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<Visit> Visits { get; set; } = [];
+    [Parameter, EditorRequired] public int ServiceMinutes { get; set; }
+    [Parameter, EditorRequired] public double Miles { get; set; }
+
+    private List<Row> rows = [];
+    private double returnMiles;
+
+    protected override void OnParametersSet()
+    {
+        // Visits without a customer cannot be printed, so they are left out here.
+        var stops = Visits.Where(v => v.Customer is not null).ToList();
+
+        // The leg maths lives in the Application layer (RouteMetrics) where it is unit tested.
+        // There is one leg per stop, plus the last stop's trip back to the depot.
+        var legs = RouteMetrics.LegsKm(Options.Value.Depot, stops.Select(v => v.Customer!.Location));
+
+        rows = stops
+            .Select((v, i) => new Row(v.Sequence, v.Customer!, RouteMetrics.KmToMiles(legs[i])))
+            .ToList();
+        returnMiles = legs.Count > 0 ? RouteMetrics.KmToMiles(legs[^1]) : 0;
+    }
+
+    private static string Format(double miles) => miles.ToString("0.0", CultureInfo.InvariantCulture);
+}

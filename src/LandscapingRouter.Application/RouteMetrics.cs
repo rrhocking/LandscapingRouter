@@ -7,25 +7,30 @@ public static class RouteMetrics
 {
     private const double KmPerMile = 1.609344;
 
-    /// <summary>Straight-line distance from the depot through each stop in order and back to the depot.</summary>
-    public static double RoundTripKm(GeoPoint depot, IEnumerable<GeoPoint> stopsInOrder)
+    /// <summary>
+    /// Straight-line length of each leg of the day: depot to the first stop, stop to stop, and the last stop back
+    /// to the depot. Empty when there are no stops; otherwise one entry more than there are stops.
+    /// </summary>
+    public static IReadOnlyList<double> LegsKm(GeoPoint depot, IEnumerable<GeoPoint> stopsInOrder)
     {
-        var total = 0.0;
+        var legs = new List<double>();
         var current = depot;
-        var anyStops = false;
 
         foreach (var stop in stopsInOrder)
         {
-            total += current.DistanceKmTo(stop);
+            legs.Add(current.DistanceKmTo(stop));
             current = stop;
-            anyStops = true;
         }
 
-        if (anyStops)
-            total += current.DistanceKmTo(depot);
+        if (legs.Count > 0)
+            legs.Add(current.DistanceKmTo(depot));
 
-        return total;
+        return legs;
     }
+
+    /// <summary>Straight-line distance from the depot through each stop in order and back to the depot.</summary>
+    public static double RoundTripKm(GeoPoint depot, IEnumerable<GeoPoint> stopsInOrder) =>
+        LegsKm(depot, stopsInOrder).Sum();
 
     public static double KmToMiles(double km) => km / KmPerMile;
 }

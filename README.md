@@ -51,6 +51,9 @@ dotnet run --project src/LandscapingRouter.Web --launch-profile Private
 - **Day plan:** stops, on-site time and driving distance for a day, with the route on a street map (OpenStreetMap tiles, drawn by Leaflet).
   The map loads Leaflet from a CDN with an integrity hash and tiles from OpenStreetMap, so an outside server
   sees which area is viewed. It is on by default; set `App:ShowStreetMap` to `false` to turn it off.
+  The **Print day plan** button prints a plain route sheet (stops in order, address, time on site, miles from the
+  previous stop, and a box to tick off each one) instead of the screen. It works from the browser's print dialog,
+  so "Save as PDF" works too.
 - **Customers:** searchable list with frequency badges.
 - **About:** a short explanation for visitors of the public demo.
 
