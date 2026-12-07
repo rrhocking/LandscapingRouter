@@ -1,17 +1,23 @@
 @page "/"
+@using Microsoft.JSInterop
 @inject IVisitRepository Visits
 @inject IOptions<AppOptions> Options
 @inject TimeProvider Clock
+@inject IJSRuntime Js
 
 <PageTitle>Day plan | Landscaping Router</PageTitle>
 
-<h1>Day plan</h1>
+<h1 class="no-print">Day plan</h1>
 
-<div class="toolbar" role="group" aria-label="Choose a day">
+<div class="toolbar no-print" role="group" aria-label="Choose a day">
     <button type="button" @onclick="() => ShiftAsync(-1)">&laquo; Previous</button>
     <button type="button" @onclick="TodayAsync">Today</button>
     <button type="button" @onclick="() => ShiftAsync(1)">Next &raquo;</button>
     <span class="toolbar-date" aria-live="polite">@date.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)</span>
+    @if (visits is { Count: > 0 })
+    {
+        <button type="button" class="toolbar-print" @onclick="PrintAsync">Print day plan</button>
+    }
 </div>
 
 @if (visits is null)
@@ -27,7 +33,7 @@ else if (visits.Count == 0)
 }
 else
 {
-    <section class="stats" aria-label="Day summary">
+    <section class="stats no-print" aria-label="Day summary">
         <div class="stat">
             <span class="stat-value">@visits.Count</span>
             <span class="stat-label">Stops</span>
@@ -42,7 +48,7 @@ else
         </div>
     </section>
 
-    <div class="two-col">
+    <div class="two-col no-print">
         <section class="card">
             <h2>Route order</h2>
             <div class="table-wrap">
@@ -87,6 +93,8 @@ else
             }
         </section>
     </div>
+
+    <RouteSheet Date="date" Visits="visits" ServiceMinutes="serviceMinutes" Miles="miles" />
 }
 
 @code {
@@ -107,6 +115,19 @@ else
     {
         date = date.AddDays(days);
         await LoadAsync();
+    }
+
+    // Opens the browser's print dialog. The page's print styles swap the screen for the plain route sheet.
+    private async Task PrintAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("print");
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser tab closed while the request was in flight; there is nothing left to print.
+        }
     }
 
     private async Task LoadAsync()
