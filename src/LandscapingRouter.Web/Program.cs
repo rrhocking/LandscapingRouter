@@ -16,6 +16,9 @@ if (!builder.Environment.IsDevelopment())
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddInfrastructure(builder.Configuration);
 
+// A simple "is the app running?" check for the deployment pipeline to call after each release.
+builder.Services.AddHealthChecks();
+
 var app = builder.Build();
 
 // Creates the database (and, in Demo mode only, wipes and seeds it).
@@ -39,6 +42,12 @@ app.Use(async (context, next) =>
 
 app.UseAntiforgery();
 app.MapStaticAssets();
+
+// GET /health answers 200 with the single word "Healthy". It is public on purpose and says nothing else:
+// no database names, settings or version numbers. (The database is created before the app starts listening,
+// so if it cannot be reached the app never starts and this URL does not answer at all.)
+app.MapHealthChecks("/health");
+
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 app.Run();
