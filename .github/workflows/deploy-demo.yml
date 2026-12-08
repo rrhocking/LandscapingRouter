@@ -1,0 +1,62 @@
+name: Deploy demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:   # also lets you start it by hand from the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false   # a running deploy finishes; the next one waits
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: dotnet test LandscapingRouter.slnx --configuration Release
+      - name: Publish
+        run: dotnet publish src/LandscapingRouter.Web --configuration Release --output ./publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-package
+          path: ./publish
+
+  deploy-demo:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: demo
+    permissions:
+      contents: read
+      id-token: write   # lets this job request a short-lived Azure token
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-package
+          path: ./publish
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.DEMO_APP_NAME }}
+          package: ./publish
+      - name: Smoke test
+        run: |
+          for attempt in $(seq 1 12); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "${{ vars.DEMO_URL }}/health" || true)
+            echo "Attempt $attempt: HTTP $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "The demo did not become healthy."
+          exit 1
