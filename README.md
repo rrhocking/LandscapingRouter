@@ -56,6 +56,7 @@ dotnet run --project src/LandscapingRouter.Web --launch-profile Private
   so "Save as PDF" works too.
 - **Customers:** searchable list with frequency badges.
 - **About:** a short explanation for visitors of the public demo.
+- **/health:** answers `200 Healthy` when the app is running. Deployment checks call it after each release. It shows nothing else.
 
 ## Architecture
 
