@@ -81,7 +81,7 @@ else
                                         <span class="badge @Labels.FrequencyCss(v.Customer.Frequency)">@Labels.Frequency(v.Customer.Frequency)</span>
                                     }
                                 </td>
-                                <td>@(v.Customer is null ? "" : Labels.Duration(v.Customer.ServiceMinutes))</td>
+                                <td>@(v.Customer is null ? "" : Labels.Duration(ServiceTime.MinutesFor(v.Customer, date, Options.Value.Mode)))</td>
                                 <td>@v.Customer?.Notes</td>
                             </tr>
                         }
@@ -151,7 +151,7 @@ else
         road = null;
         var loaded = await Visits.GetForDateAsync(date);
 
-        serviceMinutes = loaded.Sum(v => v.Customer?.ServiceMinutes ?? 0);
+        serviceMinutes = loaded.Sum(v => v.Customer is null ? 0 : ServiceTime.MinutesFor(v.Customer, date, Options.Value.Mode));
         stopLocations = loaded.Where(v => v.Customer is not null).Select(v => v.Customer!.Location).ToList();
         UpdateMiles();
 

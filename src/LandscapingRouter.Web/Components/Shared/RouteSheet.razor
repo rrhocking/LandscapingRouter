@@ -47,7 +47,7 @@
                             <strong>@row.Customer.Name</strong>
                             <div>@row.Customer.Address</div>
                         </td>
-                        <td>@Labels.Duration(row.Customer.ServiceMinutes)</td>
+                        <td>@Labels.Duration(ServiceTime.MinutesFor(row.Customer, Date, Options.Value.Mode))</td>
                         <td>@Format(row.LegMiles)</td>
                         <td>@row.Customer.Notes</td>
                     </tr>
