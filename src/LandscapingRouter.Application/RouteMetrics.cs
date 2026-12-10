@@ -28,6 +28,15 @@ public static class RouteMetrics
         return legs;
     }
 
+    /// <summary>
+    /// The length of each leg of the day, by road when a road route for exactly these stops is available and as a
+    /// straight line otherwise. The same shape as the straight-line overload: one more leg than there are stops.
+    /// </summary>
+    public static IReadOnlyList<double> LegsKm(GeoPoint depot, IReadOnlyList<GeoPoint> stopsInOrder, RoadRoute? road) =>
+        road is not null && road.FitsStops(stopsInOrder.Count)
+            ? road.LegsKm
+            : LegsKm(depot, stopsInOrder);
+
     /// <summary>Straight-line distance from the depot through each stop in order and back to the depot.</summary>
     public static double RoundTripKm(GeoPoint depot, IEnumerable<GeoPoint> stopsInOrder) =>
         LegsKm(depot, stopsInOrder).Sum();

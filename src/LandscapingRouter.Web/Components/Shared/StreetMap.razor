@@ -33,9 +33,13 @@
     [Parameter, EditorRequired] public GeoPoint Depot { get; set; }
     [Parameter, EditorRequired] public IReadOnlyList<Visit> Visits { get; set; } = [];
 
+    /// <summary>The road route for these visits, when there is one. Without it the map draws straight lines.</summary>
+    [Parameter] public RoadRoute? Road { get; set; }
+
     private ElementReference canvas;
     private IJSObjectReference? module;
     private IReadOnlyList<Visit>? pushedVisits;
+    private RoadRoute? pushedRoad;
     private bool expanded = true;
     private bool needsRefresh;
     private MapStatus status = MapStatus.Starting;
@@ -53,7 +57,7 @@
 
         try
         {
-            if (!ReferenceEquals(Visits, pushedVisits)) await PushStopsAsync();
+            if (!ReferenceEquals(Visits, pushedVisits) || !ReferenceEquals(Road, pushedRoad)) await PushStopsAsync();
 
             if (needsRefresh)
             {
@@ -86,6 +90,7 @@
     private async Task PushStopsAsync()
     {
         pushedVisits = Visits;
+        pushedRoad = Road;
 
         var stops = Visits
             .Where(v => v.Customer is not null)
@@ -93,7 +98,12 @@
             .Select(v => new Stop(v.Customer!.Latitude, v.Customer.Longitude, v.Sequence, v.Customer.Name))
             .ToList();
 
-        await module!.InvokeVoidAsync("setStops", canvas, stops);
+        // The road line as [latitude, longitude] pairs. Only used when it belongs to exactly these stops.
+        var roadPath = Road is not null && Road.FitsStops(stops.Count)
+            ? Road.Path.Select(p => new[] { p.Latitude, p.Longitude }).ToArray()
+            : null;
+
+        await module!.InvokeVoidAsync("setStops", canvas, stops, roadPath);
     }
 
     private void Toggle()

@@ -62,7 +62,11 @@
             </tbody>
         </table>
 
-        <p class="print-note">Distances are straight lines between stops, not road distances.</p>
+        <p class="print-note">
+            @(usesRoads
+                ? "Distances follow the roads between stops (openrouteservice.org, OpenStreetMap data)."
+                : "Distances are straight lines between stops, not road distances.")
+        </p>
     </section>
 }
 
@@ -74,8 +78,12 @@
     [Parameter, EditorRequired] public int ServiceMinutes { get; set; }
     [Parameter, EditorRequired] public double Miles { get; set; }
 
+    /// <summary>The road route for these visits, when there is one. Without it the sheet shows straight-line miles.</summary>
+    [Parameter] public RoadRoute? Road { get; set; }
+
     private List<Row> rows = [];
     private double returnMiles;
+    private bool usesRoads;
 
     protected override void OnParametersSet()
     {
@@ -84,7 +92,9 @@
 
         // The leg maths lives in the Application layer (RouteMetrics) where it is unit tested.
         // There is one leg per stop, plus the last stop's trip back to the depot.
-        var legs = RouteMetrics.LegsKm(Options.Value.Depot, stops.Select(v => v.Customer!.Location));
+        var locations = stops.Select(v => v.Customer!.Location).ToList();
+        var legs = RouteMetrics.LegsKm(Options.Value.Depot, locations, Road);
+        usesRoads = Road is not null && Road.FitsStops(locations.Count);
 
         rows = stops
             .Select((v, i) => new Row(v.Sequence, v.Customer!, RouteMetrics.KmToMiles(legs[i])))

@@ -4,6 +4,8 @@
 @inject IOptions<AppOptions> Options
 @inject TimeProvider Clock
 @inject IJSRuntime Js
+@inject IRoadRouter RoadRouter
+@implements IDisposable
 
 <PageTitle>Day plan | Landscaping Router</PageTitle>
 
@@ -44,8 +46,15 @@ else
         </div>
         <div class="stat">
             <span class="stat-value">@miles.ToString("0.0", CultureInfo.InvariantCulture) mi</span>
-            <span class="stat-label">Driving, straight line, round trip</span>
+            <span class="stat-label">@(road is null ? "Driving, straight line, round trip" : "Driving by road, round trip")</span>
         </div>
+        @if (road is not null)
+        {
+            <div class="stat">
+                <span class="stat-value">@Labels.Duration((int)Math.Round(road.TotalMinutes))</span>
+                <span class="stat-label">Drive time</span>
+            </div>
+        }
     </section>
 
     <div class="two-col no-print">
@@ -85,7 +94,7 @@ else
             <h2>Route map</h2>
             @if (Options.Value.ShowStreetMap)
             {
-                <StreetMap Depot="Options.Value.Depot" Visits="visits" />
+                <StreetMap Depot="Options.Value.Depot" Visits="visits" Road="road" />
             }
             else
             {
@@ -94,7 +103,7 @@ else
         </section>
     </div>
 
-    <RouteSheet Date="date" Visits="visits" ServiceMinutes="serviceMinutes" Miles="miles" />
+    <RouteSheet Date="date" Visits="visits" ServiceMinutes="serviceMinutes" Miles="miles" Road="road" />
 }
 
 @code {
@@ -102,6 +111,11 @@ else
     private IReadOnlyList<Visit>? visits;
     private int serviceMinutes;
     private double miles;
+
+    // The stops' locations in route order, and the road route for exactly those stops once the service has answered.
+    private List<GeoPoint> stopLocations = [];
+    private RoadRoute? road;
+    private CancellationTokenSource? roadLookup;
 
     protected override async Task OnInitializedAsync() => await TodayAsync();
 
@@ -132,15 +146,63 @@ else
 
     private async Task LoadAsync()
     {
+        CancelRoadLookup();
         visits = null;
+        road = null;
         var loaded = await Visits.GetForDateAsync(date);
 
         serviceMinutes = loaded.Sum(v => v.Customer?.ServiceMinutes ?? 0);
-        var km = RouteMetrics.RoundTripKm(
-            Options.Value.Depot,
-            loaded.Where(v => v.Customer is not null).Select(v => v.Customer!.Location));
-        miles = RouteMetrics.KmToMiles(km);
+        stopLocations = loaded.Where(v => v.Customer is not null).Select(v => v.Customer!.Location).ToList();
+        UpdateMiles();
 
         visits = loaded;
+
+        // The day shows at once with straight-line distances. Road distances replace them if the routing service
+        // answers; if it is off, slow or out of quota, the straight-line numbers simply stay.
+        roadLookup = new CancellationTokenSource();
+        _ = LoadRoadAsync(stopLocations, roadLookup.Token);
     }
+
+    private async Task LoadRoadAsync(List<GeoPoint> stops, CancellationToken ct)
+    {
+        if (stops.Count == 0) return;
+
+        try
+        {
+            var depot = Options.Value.Depot;
+            var waypoints = new List<GeoPoint>(stops.Count + 2) { depot };
+            waypoints.AddRange(stops);
+            waypoints.Add(depot);
+
+            var found = await RoadRouter.GetRouteAsync(waypoints, ct);
+
+            // Ignore the answer if the visitor has moved to another day while it was on its way.
+            if (found is null || ct.IsCancellationRequested || !ReferenceEquals(stops, stopLocations) || !found.FitsStops(stops.Count))
+                return;
+
+            road = found;
+            UpdateMiles();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException)
+        {
+            // The visitor changed day or left the page.
+        }
+        catch (Exception)
+        {
+            // Road routing is a bonus. Whatever went wrong, the page already shows the straight-line numbers.
+        }
+    }
+
+    // Road distance when a road route for these stops exists, straight-line distance otherwise.
+    private void UpdateMiles() =>
+        miles = RouteMetrics.KmToMiles(RouteMetrics.LegsKm(Options.Value.Depot, stopLocations, road).Sum());
+
+    private void CancelRoadLookup()
+    {
+        roadLookup?.Cancel();
+        roadLookup = null;
+    }
+
+    public void Dispose() => CancelRoadLookup();
 }

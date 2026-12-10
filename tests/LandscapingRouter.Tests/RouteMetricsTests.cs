@@ -68,6 +68,50 @@ public class RouteMetricsTests
     }
 
     [Fact]
+    public void A_road_route_for_the_same_stops_replaces_the_straight_line_legs()
+    {
+        var depot = new GeoPoint(0, 0);
+        GeoPoint[] stops = [new(0, 1)];
+        var road = new RoadRoute([depot, stops[0], depot], [150.0, 160.0], [100.0, 110.0]);
+
+        var legs = RouteMetrics.LegsKm(depot, stops, road);
+
+        Assert.Equal(new[] { 150.0, 160.0 }, legs);
+    }
+
+    [Fact]
+    public void A_road_route_for_a_different_number_of_stops_is_ignored()
+    {
+        var depot = new GeoPoint(0, 0);
+        GeoPoint[] stops = [new(0, 1), new(0, 2)];
+        var roadForOneStop = new RoadRoute([depot, new GeoPoint(0, 1), depot], [150.0, 160.0], [100.0, 110.0]);
+
+        var legs = RouteMetrics.LegsKm(depot, stops, roadForOneStop);
+
+        Assert.Equal(RouteMetrics.LegsKm(depot, stops), legs); // falls back to straight lines
+    }
+
+    [Fact]
+    public void Without_a_road_route_the_legs_are_straight_lines()
+    {
+        var depot = new GeoPoint(0, 0);
+        GeoPoint[] stops = [new(0, 1)];
+
+        Assert.Equal(RouteMetrics.LegsKm(depot, stops), RouteMetrics.LegsKm(depot, stops, null));
+    }
+
+    [Theory]
+    [InlineData(0, false)] // no stops, nothing to fit
+    [InlineData(1, true)]  // two legs: depot to the stop, and back
+    [InlineData(2, false)]
+    public void A_road_route_only_fits_a_day_with_one_fewer_stop_than_legs(int stopCount, bool fits)
+    {
+        var road = new RoadRoute([new GeoPoint(0, 0), new GeoPoint(0, 1)], [1.0, 1.0], [1.0, 1.0]);
+
+        Assert.Equal(fits, road.FitsStops(stopCount));
+    }
+
+    [Fact]
     public void Kilometers_convert_to_miles()
     {
         Assert.Equal(1.0, RouteMetrics.KmToMiles(1.609344), precision: 6);

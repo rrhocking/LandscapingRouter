@@ -19,6 +19,8 @@ const LEAFLET_JS = {
 };
 const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+// Added once a road route is drawn. The routing service asks for this credit.
+const ROUTE_ATTRIBUTION = 'Routes by <a href="https://openrouteservice.org/">openrouteservice.org</a>';
 
 let leafletPromise = null;
 const maps = new WeakMap(); // map <div> -> { map, layer, depot, points }
@@ -72,7 +74,8 @@ export async function create(element, depotLat, depotLon) {
 }
 
 // stops: [{ lat, lon, number, name }] in visiting order.
-export function setStops(element, stops) {
+// roadPath: optional [[lat, lon], ...] line that follows the roads. Without it the route is drawn as straight lines.
+export function setStops(element, stops, roadPath) {
     const state = maps.get(element);
     if (!state) return;
     const L = window.L;
@@ -104,8 +107,16 @@ export function setStops(element, stops) {
     }
     path.push(state.depot);
 
-    state.layer.addLayer(L.polyline(path, { color: "#2f7a43", weight: 4, opacity: 0.75 }));
-    state.points = path;
+    const onRoads = Array.isArray(roadPath) && roadPath.length > 1;
+    const line = onRoads ? roadPath : path;
+
+    state.layer.addLayer(L.polyline(line, { color: "#2f7a43", weight: onRoads ? 5 : 4, opacity: 0.8 }));
+    if (onRoads && !state.routeAttribution) {
+        state.map.attributionControl.addAttribution(ROUTE_ATTRIBUTION);
+        state.routeAttribution = true;
+    }
+
+    state.points = line;
     fit(element);
 }
 
