@@ -6,9 +6,11 @@ using Microsoft.Extensions.Options;
 namespace LandscapingRouter.Infrastructure;
 
 /// <summary>
-/// Creates demo customers and a few weeks of planned routes. Refuses to run outside Demo mode.
-/// The customers sit on real public places (see <see cref="DemoPlaces"/>); their schedules, visit lengths
-/// and notes are made up. A fixed random seed means the demo looks identical every time.
+/// Creates 150 demo customers and a few weeks of planned routes. Refuses to run outside Demo mode.
+/// The first 30 sit on real public places (see <see cref="DemoPlaces"/>). The other 120 are clearly fake
+/// "Sample customer" entries scattered around the middle of six more towns (see <see cref="SampleAreas"/>).
+/// Schedules and notes are made up, and every stop takes the same time on site (see <see cref="ServiceTime"/>).
+/// A fixed random seed means the demo looks identical every time.
 /// </summary>
 public sealed class DemoDataSeeder(
     IDbContextFactory<RoutingDbContext> factory,
@@ -23,6 +25,23 @@ public sealed class DemoDataSeeder(
         "Prefers mornings (sample)",
         "Edge the walkway (sample)",
         null!, null!, null!
+    ];
+
+    // The middle of each town (approximate, from public map data) and how far from it sample customers may land.
+    // The radius is kept small so the points stay in built-up areas with roads close by. Vinings is smaller
+    // because the Chattahoochee River runs close to its center.
+    private sealed record SampleArea(string City, double Latitude, double Longitude, double RadiusKm);
+
+    private const int SamplePerCity = 20;
+
+    private static readonly SampleArea[] SampleAreas =
+    [
+        new("Marietta", 33.9526, -84.5499, 1.8),
+        new("Kennesaw", 34.0234, -84.6155, 1.8),
+        new("Vinings", 33.8651, -84.4660, 1.0),
+        new("Buckhead", 33.8386, -84.3794, 1.8),
+        new("Smyrna", 33.8839, -84.5144, 1.8),
+        new("Cartersville", 34.1651, -84.7999, 1.8)
     ];
 
     public async Task SeedAsync(CancellationToken ct = default)
@@ -59,26 +78,20 @@ public sealed class DemoDataSeeder(
         var rng = new Random(42);
         var customers = new List<Customer>();
 
-        for (var i = 1; i <= DemoPlaces.All.Count; i++)
+        foreach (var place in DemoPlaces.All)
+            customers.Add(NewCustomer(customers.Count + 1, place.Name, place.Address, place.Kind, place.Latitude, place.Longitude, rng));
+
+        foreach (var area in SampleAreas)
         {
-            var place = DemoPlaces.All[i - 1];
-            customers.Add(new Customer
+            for (var n = 0; n < SamplePerCity; n++)
             {
-                Name = place.Name,
-                Address = place.Address,
-                Kind = place.Kind,
-                Latitude = place.Latitude,
-                Longitude = place.Longitude,
-                ServiceMinutes = 20 + 5 * rng.Next(0, 9),
-                Notes = SampleNotes[rng.Next(SampleNotes.Length)],
-                Frequency = i switch
-                {
-                    <= 14 => VisitFrequency.EveryOtherWeek,
-                    <= 20 => VisitFrequency.TwiceMonthly,
-                    <= 26 => VisitFrequency.Monthly,
-                    _ => VisitFrequency.OneTime
-                }
-            });
+                var (latitude, longitude) = Scatter(area, rng);
+                customers.Add(NewCustomer(
+                    customers.Count + 1,
+                    $"Sample customer {customers.Count + 1:000}",
+                    $"Sample address, {area.City}, GA",
+                    null, latitude, longitude, rng));
+            }
         }
 
         // Group repeat customers into weekday zones by longitude, so each day's stops are near each other.
@@ -91,5 +104,40 @@ public sealed class DemoDataSeeder(
             oneTime.OneTimeDate = monday.AddDays(rng.Next(0, 10));
 
         return customers;
+    }
+
+    private static Customer NewCustomer(int position, string name, string address, PlaceKind? kind,
+        double latitude, double longitude, Random rng) => new()
+    {
+        Name = name,
+        Address = address,
+        Kind = kind,
+        Latitude = latitude,
+        Longitude = longitude,
+        ServiceMinutes = ServiceTime.StandardMinutes, // the Demo shows the seasonal rule instead; see ServiceTime
+        Notes = SampleNotes[rng.Next(SampleNotes.Length)],
+        Frequency = FrequencyFor(position)
+    };
+
+    // A repeating pattern of 15 keeps the mix varied and the same at any size:
+    // 7 every other week, 3 twice a month, 3 monthly, 2 one-time. With 150 customers that is 70, 30, 30 and 20.
+    private static VisitFrequency FrequencyFor(int position) => ((position - 1) % 15) switch
+    {
+        <= 6 => VisitFrequency.EveryOtherWeek,
+        <= 9 => VisitFrequency.TwiceMonthly,
+        <= 12 => VisitFrequency.Monthly,
+        _ => VisitFrequency.OneTime
+    };
+
+    // A random point within the area's radius. The square root spreads the points evenly over the disc
+    // instead of bunching them at the center. One degree of latitude is about 111 km; a degree of longitude
+    // shrinks with the cosine of the latitude.
+    private static (double Latitude, double Longitude) Scatter(SampleArea area, Random rng)
+    {
+        var distanceKm = area.RadiusKm * Math.Sqrt(rng.NextDouble());
+        var bearing = rng.NextDouble() * 2 * Math.PI;
+        var latitude = area.Latitude + distanceKm * Math.Cos(bearing) / 111.0;
+        var longitude = area.Longitude + distanceKm * Math.Sin(bearing) / (111.32 * Math.Cos(area.Latitude * Math.PI / 180));
+        return (Math.Round(latitude, 5), Math.Round(longitude, 5));
     }
 }

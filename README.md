@@ -10,7 +10,8 @@ The same code runs in two modes:
 
 | | Demo | Private |
 |---|---|---|
-| Data | Made-up customers, reset on every start | Real customers |
+| Data | 150 customers (30 real public places, 120 made-up "Sample customer" entries), reset on every start | Real customers |
+| Time on site | One rule for every stop: 30 min in Nov, Dec and Jan, 40 min otherwise | Each customer's own time |
 | Database | SQLite (enforced) | SQLite or SQL Server |
 | Seeding | Yes | Never |
 | Safe to show publicly | Yes | No |
@@ -119,6 +120,8 @@ flowchart LR
   connection.
 - **`TimeProvider` instead of `DateTime.Now`,** so tests can freeze the clock.
 - **Seeded randomness (`new Random(42)`)** keeps the demo identical every time.
+- **The seasonal time on site is a small pure function** (`ServiceTime`) in the Application layer, so it is unit tested and
+  the Demo rule can never override a real customer's own time in Private mode.
 
 ## Roadmap
 

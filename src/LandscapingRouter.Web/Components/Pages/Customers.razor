@@ -8,7 +8,7 @@
 
 @if (Options.Value.Mode == AppMode.Demo)
 {
-    <p class="muted">These are real public places in Roswell, Alpharetta and Milton. The schedules, visit lengths and notes are made up.</p>
+    <p class="muted">The first 30 are real public places in Roswell, Alpharetta and Milton. The other 120 are made-up "Sample customer" entries in Marietta, Kennesaw, Vinings, Buckhead, Smyrna and Cartersville. The schedules and notes are made up. Every stop takes @ServiceTime.StandardMinutes minutes on site, or @ServiceTime.WinterMinutes minutes from November to January.</p>
 }
 
 @if (customers is null)
@@ -33,7 +33,13 @@ else
             <table>
                 <caption class="visually-hidden">Customer list</caption>
                 <thead>
-                    <tr><th scope="col">Customer</th><th scope="col">Type</th><th scope="col">How often</th><th scope="col">Usual day</th><th scope="col">Time</th></tr>
+                    <tr>
+                        <th scope="col">Customer</th><th scope="col">Type</th><th scope="col">How often</th><th scope="col">Usual day</th>
+                        @if (ShowTime)
+                        {
+                            <th scope="col">Time</th>
+                        }
+                    </tr>
                 </thead>
                 <tbody>
                     @foreach (var c in Filtered)
@@ -51,7 +57,10 @@ else
                             </td>
                             <td><span class="badge @Labels.FrequencyCss(c.Frequency)">@Labels.Frequency(c.Frequency)</span></td>
                             <td>@(c.PreferredDay?.ToString() ?? c.OneTimeDate?.ToString("MMM d", CultureInfo.InvariantCulture) ?? "")</td>
-                            <td>@Labels.Duration(c.ServiceMinutes)</td>
+                            @if (ShowTime)
+                            {
+                                <td>@Labels.Duration(c.ServiceMinutes)</td>
+                            }
                         </tr>
                     }
                 </tbody>
@@ -62,6 +71,9 @@ else
 
 @code {
     private IReadOnlyList<Customer>? customers;
+
+    // The Demo uses one time on site for every stop (see ServiceTime), so a per-customer column would mislead.
+    private bool ShowTime => Options.Value.Mode != AppMode.Demo;
     private string search = "";
 
     private IEnumerable<Customer> Filtered =>
