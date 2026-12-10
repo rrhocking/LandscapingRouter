@@ -36,7 +36,11 @@ jobs:
     permissions:
       contents: read
       id-token: write   # lets this job request a short-lived Azure token
+      actions: read     # lets the rollback find and download the last good package
     steps:
+      - uses: actions/checkout@v4   # only needed for the smoke-test script
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: web-package
@@ -50,13 +54,63 @@ jobs:
         with:
           app-name: ${{ vars.DEMO_APP_NAME }}
           package: ./publish
+
       - name: Smoke test
+        id: smoke
+        env:
+          SMOKE_BASE_URL: ${{ vars.DEMO_URL }}
+        run: bash .github/scripts/smoke-test.sh
+
+      # From here on, nothing runs unless the smoke test failed: the new release is unhealthy,
+      # so put the last good one back.
+      - name: Find the last good release
+        id: lastgood
+        if: failure() && steps.smoke.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          for attempt in $(seq 1 12); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "${{ vars.DEMO_URL }}/health" || true)
-            echo "Attempt $attempt: HTTP $code"
-            if [ "$code" = "200" ]; then exit 0; fi
-            sleep 10
-          done
-          echo "The demo did not become healthy."
-          exit 1
+          id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-demo.yml \
+                 --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$id" ]; then
+            echo "There is no earlier successful release to go back to."
+            exit 1
+          fi
+          echo "Going back to the package from run $id"
+          echo "run_id=$id" >> "$GITHUB_OUTPUT"
+
+      - name: Download the last good package
+        if: failure() && steps.lastgood.outcome == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: web-package
+          path: ./rollback
+          run-id: ${{ steps.lastgood.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Redeploy the last good package
+        if: failure() && steps.lastgood.outcome == 'success'
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.DEMO_APP_NAME }}
+          package: ./rollback
+
+      - name: Check the rolled-back site
+        id: rollback-check
+        if: failure() && steps.lastgood.outcome == 'success'
+        env:
+          SMOKE_BASE_URL: ${{ vars.DEMO_URL }}
+        run: bash .github/scripts/smoke-test.sh
+
+      # The run stays red either way, because the release was rejected. This says what happened.
+      - name: Summarize
+        if: always() && steps.smoke.outcome == 'failure'
+        run: |
+          {
+            echo "### Release rejected"
+            echo "The new version failed its smoke test."
+            if [ "${{ steps.rollback-check.outcome }}" = "success" ]; then
+              echo "The last good release (run ${{ steps.lastgood.outputs.run_id }}) was put back and is healthy."
+            else
+              echo "The automatic rollback did not complete. Check the demo site by hand."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

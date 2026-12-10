@@ -78,6 +78,18 @@ flowchart LR
 | `Web` | Blazor pages and per-mode configuration. |
 | `Tests` | Unit tests for logic, integration tests for the demo/private behaviour. |
 
+## Build and deployment
+
+- **Every pull request** is restored, built and tested by GitHub Actions. The `main` branch only accepts a pull request
+  whose `build-and-test` check has passed.
+- **Every merge to `main`** runs the *Deploy demo* workflow: it tests, publishes the Web project, and deploys the
+  public demo to Azure App Service. It signs in to Azure with a short-lived token (OpenID Connect), so no password
+  is stored in GitHub.
+- **A smoke test** then checks `/health`, the Day plan page and the Customers page. The last two read the database.
+- **If the smoke test fails,** the workflow redeploys the last good package, checks it again, and leaves the run
+  red so the failed release is not missed.
+- Only the Demo is deployed this way. Private mode, with real data, is not part of this pipeline.
+
 ## Design decisions worth explaining
 
 - **Demo and Private are separate deployments of the same code,** not just different screens. The public demo
