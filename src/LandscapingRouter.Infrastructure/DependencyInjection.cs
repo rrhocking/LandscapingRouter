@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace LandscapingRouter.Infrastructure;
@@ -53,10 +55,52 @@ public static class DependencyInjection
         services.AddScoped<ICustomerRepository, EfCustomerRepository>();
         services.AddScoped<IVisitRepository, EfVisitRepository>();
         services.AddSingleton<IRouteSolver, NearestNeighborRouteSolver>();
+        AddRoadRouting(services, config, mode);
         services.AddSingleton<WeekPlanner>();
         services.AddScoped<DemoDataSeeder>();
 
         return services;
+    }
+
+    // Road routing sends the stops' coordinates to an outside service (openrouteservice.org), so it is deliberately narrow:
+    // - Demo mode only. Private mode never gets it, even if a key is set, so real customer locations are never sent out.
+    // - Off unless a key is configured (RoadRouting:ApiKey, set as the environment variable RoadRouting__ApiKey).
+    // - Only over https. Anything else keeps the safe default: the app draws straight lines.
+    private static void AddRoadRouting(IServiceCollection services, IConfiguration config, AppMode mode)
+    {
+        var apiKey = config["RoadRouting:ApiKey"];
+        var baseUrl = config["RoadRouting:BaseUrl"];
+        if (string.IsNullOrWhiteSpace(baseUrl))
+            baseUrl = "https://api.openrouteservice.org/";
+
+        if (mode != AppMode.Demo
+            || string.IsNullOrWhiteSpace(apiKey)
+            || !Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            services.AddSingleton<IRoadRouter, NoRoadRouter>();
+            return;
+        }
+
+        var address = new Uri(uri.AbsoluteUri.TrimEnd('/') + "/");
+
+        services.AddSingleton<IRoadRouter>(sp =>
+        {
+            // One long-lived client, with connections recycled every two minutes so DNS changes are picked up.
+            var http = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) })
+            {
+                BaseAddress = address,
+                Timeout = TimeSpan.FromSeconds(8)
+            };
+
+            var clock = sp.GetRequiredService<TimeProvider>();
+            var logger = sp.GetService<ILogger<OpenRouteServiceRoadRouter>>() ?? NullLogger<OpenRouteServiceRoadRouter>.Instance;
+
+            // Stay well under the free plan (40 a minute, 2,000 a day).
+            var budget = new RequestBudget(perMinute: 20, perDay: 1500, clock);
+
+            return new CachingRoadRouter(new OpenRouteServiceRoadRouter(http, apiKey.Trim(), budget, logger), clock);
+        });
     }
 
     /// <summary>Creates the database if needed. In Demo mode it is wiped and re-seeded on every start.</summary>

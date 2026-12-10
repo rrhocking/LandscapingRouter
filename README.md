@@ -45,6 +45,23 @@ dotnet run --project src/LandscapingRouter.Web --launch-profile Private
 | Setting | Meaning | Default |
 |---|---|---|
 | `App:DepotLatitude` / `App:DepotLongitude` | Where the crew's day starts and ends (the shop) | 34.0232, -84.3616 |
+| `RoadRouting:ApiKey` | Key for road routing (see below). Demo mode only | not set (straight lines) |
+| `RoadRouting:BaseUrl` | Routing service address. Must be `https` | `https://api.openrouteservice.org/` |
+
+### Road routing (Demo mode only)
+
+By default the route is drawn as straight lines between stops and distances are straight-line distances. With a free
+[openrouteservice.org](https://openrouteservice.org/) key, the Demo draws the route along real roads (OpenStreetMap data)
+and shows road distance and drive time.
+
+- Set the key as an environment variable, never in a file that is committed: `RoadRouting__ApiKey` (a double underscore
+  stands for the colon). On Azure, add it as an application setting on the App Service.
+- It only works in **Demo** mode. In Private mode the setting is ignored, so real customer locations are never sent to an
+  outside service.
+- One request covers a whole day. Answers are remembered for hours, and the app limits itself to 20 requests a minute and
+  1,500 a day, well under the free plan's limits (40 a minute, 2,000 a day).
+- If the key is missing, the service is down or the limit is reached, the page keeps working with straight lines.
+- The map credits openrouteservice.org and OpenStreetMap when a road route is shown.
 
 ## Screens
 
@@ -106,7 +123,7 @@ flowchart LR
 ## Roadmap
 
 1. Add, edit and skip stops from the UI (commands: SkipStop, MoveStop, AddStop, CrewDelayed).
-2. Real driving times (OSRM or similar) instead of straight-line distance.
+2. Road routing is done for the Demo (see above). Still to do: order the stops by real driving time, and Private mode (needs a decision, because customer locations would go to an outside service unless routing is self-hosted).
 3. Replace the nearest-neighbor heuristic with Google OR-Tools behind the same `IRouteSolver` interface.
 4. Real public-place addresses for the demo data.
 5. EF Core migrations, authentication for Private mode, phone-friendly day view (PWA).
