@@ -20,6 +20,11 @@ public sealed class OpenRouteServiceRoadRouter(
     /// <summary>The service refuses routes with more waypoints than this.</summary>
     public const int MaxWaypoints = 50;
 
+    // Written directions come from an outside service, so their size is capped. A leg with more steps than this, or
+    // a step with longer text, is not trusted: the leg's steps are left out and the sheet says so.
+    public const int MaxStepsPerLeg = 100;
+    public const int MaxInstructionLength = 200;
+
     private const string DirectionsPath = "v2/directions/driving-car/geojson";
     private const long MaxResponseBytes = 5 * 1024 * 1024;
 
@@ -99,16 +104,51 @@ public sealed class OpenRouteServiceRoadRouter(
 
         var legsKm = new List<double>();
         var legsMinutes = new List<double>();
+        var legSteps = new List<IReadOnlyList<RoadStep>>();
         foreach (var segment in feature.GetProperty("properties").GetProperty("segments").EnumerateArray())
         {
             legsKm.Add(segment.GetProperty("distance").GetDouble() / 1000.0);
             legsMinutes.Add(segment.GetProperty("duration").GetDouble() / 60.0);
+            legSteps.Add(ReadSteps(segment));
         }
 
         // N waypoints make N - 1 legs. Anything else means the answer is not for this request.
         if (path.Count < 2 || legsKm.Count != waypointCount - 1 || legsKm.Any(d => d < 0) || legsMinutes.Any(m => m < 0))
             return null;
 
-        return new RoadRoute(path, legsKm, legsMinutes);
+        return new RoadRoute(path, legsKm, legsMinutes, legSteps);
+    }
+
+    // The written steps of one leg. Anything odd (no steps, too many, no text) gives an empty list, never an error,
+    // because the road line and the totals are still good without them.
+    private static IReadOnlyList<RoadStep> ReadSteps(JsonElement segment)
+    {
+        if (!segment.TryGetProperty("steps", out var steps) || steps.ValueKind != JsonValueKind.Array)
+            return [];
+
+        if (steps.GetArrayLength() > MaxStepsPerLeg)
+            return [];
+
+        var list = new List<RoadStep>();
+        foreach (var step in steps.EnumerateArray())
+        {
+            if (!step.TryGetProperty("instruction", out var text) || text.ValueKind != JsonValueKind.String)
+                continue;
+
+            var instruction = text.GetString()?.Trim();
+            if (string.IsNullOrEmpty(instruction))
+                continue;
+
+            if (instruction.Length > MaxInstructionLength)
+                instruction = instruction[..MaxInstructionLength];
+
+            var km = step.TryGetProperty("distance", out var distance) && distance.ValueKind == JsonValueKind.Number
+                ? Math.Max(0, distance.GetDouble() / 1000.0)
+                : 0;
+
+            list.Add(new RoadStep(instruction, km));
+        }
+
+        return list;
     }
 }

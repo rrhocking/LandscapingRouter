@@ -71,7 +71,9 @@ and shows road distance and drive time.
   sees which area is viewed. It is on by default; set `App:ShowStreetMap` to `false` to turn it off.
   The **Print day plan** button prints a plain route sheet (stops in order, address, time on site, miles from the
   previous stop, and a box to tick off each one) instead of the screen. It works from the browser's print dialog,
-  so "Save as PDF" works too.
+  so "Save as PDF" works too. Two boxes next to the button choose what else goes on the sheet: a **Next stop and
+  drive time** line after each stop (next address, miles, and drive time when road routing is on), and **Written
+  directions**, the turn-by-turn steps, which need road routing and are left out of the sheet without it.
 - **Customers:** searchable list with frequency badges.
 - **About:** a short explanation for visitors of the public demo.
 - **/health:** answers `200 Healthy` when the app is running. Deployment checks call it after each release. It shows nothing else.
