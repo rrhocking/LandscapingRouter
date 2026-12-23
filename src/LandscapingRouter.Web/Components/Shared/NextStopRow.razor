@@ -1,0 +1,70 @@
+@* One printed line saying where the crew goes next and how far it is, with the written directions underneath when the
+   person asked for them. It is one table row, so it sits between the stop rows of the printed route sheet. All text,
+   including the step wording that comes back from the routing service, is written with normal Razor output, which
+   HTML-encodes it, so nothing in it can inject markup into the page. *@
+
+<tr class="print-next">
+    <td></td>
+    <td></td>
+    <td colspan="4">
+        <div><strong>Next:</strong> @Summary</div>
+
+        @if (ShowDirections)
+        {
+            if (Steps.Count > 0)
+            {
+                <ol class="print-steps">
+                    @foreach (var step in Steps)
+                    {
+                        <li>@StepText(step)</li>
+                    }
+                </ol>
+            }
+            else
+            {
+                <div class="print-steps-none">Written directions are not available for this part of the trip.</div>
+            }
+        }
+    </td>
+</tr>
+
+@code {
+    /// <summary>Who or what comes next: a customer's name, or "the depot" for the trip back.</summary>
+    [Parameter, EditorRequired] public string Destination { get; set; } = "";
+
+    /// <summary>The customer's address. Empty for the depot.</summary>
+    [Parameter] public string? Address { get; set; }
+
+    [Parameter, EditorRequired] public double Miles { get; set; }
+
+    /// <summary>Drive time. Null when only straight-line distances are known, so no time is guessed.</summary>
+    [Parameter] public double? Minutes { get; set; }
+
+    [Parameter] public IReadOnlyList<RoadStep> Steps { get; set; } = [];
+
+    [Parameter] public bool ShowDirections { get; set; }
+
+    // For example: "Library, 1 Main St - 3.2 mi, about 9 min driving". The drive time is left out when it is not known.
+    private string Summary
+    {
+        get
+        {
+            var where = string.IsNullOrWhiteSpace(Address) ? Destination : Destination + ", " + Address;
+            var far = Miles.ToString("0.0", CultureInfo.InvariantCulture) + " mi";
+            var time = Minutes is { } minutes ? ", about " + Labels.Duration((int)Math.Round(minutes)) + " driving" : "";
+            return where + " \u2013 " + far + time;
+        }
+    }
+
+    private static string StepText(RoadStep step) =>
+        step.Km > 0 ? step.Instruction + " (" + Distance(step.Km) + ")" : step.Instruction;
+
+    // Short steps are easier to read in feet, longer ones in miles.
+    private static string Distance(double km)
+    {
+        var miles = RouteMetrics.KmToMiles(km);
+        return miles >= 0.1
+            ? miles.ToString("0.0", CultureInfo.InvariantCulture) + " mi"
+            : (Math.Round(miles * 5280 / 10) * 10).ToString("0", CultureInfo.InvariantCulture) + " ft";
+    }
+}

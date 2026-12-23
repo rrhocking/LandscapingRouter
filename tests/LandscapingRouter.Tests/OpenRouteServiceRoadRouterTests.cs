@@ -33,6 +33,71 @@ public class OpenRouteServiceRoadRouterTests
     }
 
     [Fact]
+    public async Task Reads_the_written_steps_of_each_leg()
+    {
+        var handler = new StubHandler(() => StubHandler.Json(RoadSamples.OrsAnswerWithSteps));
+
+        var route = await Build(handler).GetRouteAsync(RoadSamples.ThreeWaypoints);
+
+        Assert.NotNull(route);
+        Assert.True(route.HasDirections);
+
+        var first = route.StepsFor(0);
+        Assert.Equal(3, first.Count);
+        Assert.Equal("Head north on Main St", first[0].Instruction);
+        Assert.Equal(0.9, first[0].Km, precision: 6);   // metres become kilometres
+        Assert.Equal(0.0, first[2].Km, precision: 6);
+
+        // The second leg came with no steps. That is not an error, the leg just has no written directions.
+        Assert.Empty(route.StepsFor(1));
+        Assert.Empty(route.StepsFor(5));
+        Assert.Empty(route.StepsFor(-1));
+    }
+
+    [Fact]
+    public async Task An_answer_without_steps_still_gives_a_route()
+    {
+        var handler = new StubHandler(() => StubHandler.Json(RoadSamples.OrsAnswer));
+
+        var route = await Build(handler).GetRouteAsync(RoadSamples.ThreeWaypoints);
+
+        Assert.NotNull(route);
+        Assert.False(route.HasDirections);
+        Assert.Empty(route.StepsFor(0));
+    }
+
+    [Fact]
+    public async Task Very_long_step_text_is_cut_short()
+    {
+        var longText = new string('x', OpenRouteServiceRoadRouter.MaxInstructionLength + 50);
+        var answer = RoadSamples.OrsAnswerWithSteps.Replace("Head north on Main St", longText);
+        var handler = new StubHandler(() => StubHandler.Json(answer));
+
+        var route = await Build(handler).GetRouteAsync(RoadSamples.ThreeWaypoints);
+
+        Assert.NotNull(route);
+        Assert.Equal(OpenRouteServiceRoadRouter.MaxInstructionLength, route.StepsFor(0)[0].Instruction.Length);
+    }
+
+    [Fact]
+    public async Task A_leg_with_too_many_steps_gets_no_written_directions_but_keeps_its_totals()
+    {
+        var steps = string.Join(",", Enumerable.Repeat(
+            """{ "distance": 10.0, "duration": 1.0, "instruction": "Continue" }""",
+            OpenRouteServiceRoadRouter.MaxStepsPerLeg + 1));
+        var answer = RoadSamples.OrsAnswer.Replace(
+            """{ "distance": 1500.0, "duration": 120.0 }""",
+            "{ \"distance\": 1500.0, \"duration\": 120.0, \"steps\": [" + steps + "] }");
+        var handler = new StubHandler(() => StubHandler.Json(answer));
+
+        var route = await Build(handler).GetRouteAsync(RoadSamples.ThreeWaypoints);
+
+        Assert.NotNull(route);
+        Assert.Empty(route.StepsFor(0));
+        Assert.Equal(1.5, route.LegsKm[0], precision: 6);
+    }
+
+    [Fact]
     public async Task The_road_line_is_latitude_first_and_drops_repeated_points()
     {
         var handler = new StubHandler(() => StubHandler.Json(RoadSamples.OrsAnswer));

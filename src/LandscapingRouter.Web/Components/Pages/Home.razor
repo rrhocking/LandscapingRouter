@@ -18,7 +18,18 @@
     <span class="toolbar-date" aria-live="polite">@date.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)</span>
     @if (visits is { Count: > 0 })
     {
-        <button type="button" class="toolbar-print" @onclick="PrintAsync">Print day plan</button>
+        <span class="toolbar-print print-options">
+            <label>
+                <input type="checkbox" @bind="showNextStop" />
+                Next stop and drive time
+            </label>
+            <label class="@(road?.HasDirections == true ? null : "muted")"
+                   title="@(road?.HasDirections == true ? null : "Needs road routing to be on")">
+                <input type="checkbox" @bind="showDirections" disabled="@(road?.HasDirections != true)" />
+                Written directions
+            </label>
+            <button type="button" @onclick="PrintAsync">Print day plan</button>
+        </span>
     }
 </div>
 
@@ -103,7 +114,8 @@ else
         </section>
     </div>
 
-    <RouteSheet Date="date" Visits="visits" ServiceMinutes="serviceMinutes" Miles="miles" Road="road" />
+    <RouteSheet Date="date" Visits="visits" ServiceMinutes="serviceMinutes" Miles="miles" Road="road"
+                ShowNextStop="showNextStop" ShowDirections="showDirections" />
 }
 
 @code {
@@ -111,6 +123,10 @@ else
     private IReadOnlyList<Visit>? visits;
     private int serviceMinutes;
     private double miles;
+
+    // What the printed sheet includes, chosen with the two boxes next to the Print button.
+    private bool showNextStop = true;
+    private bool showDirections;
 
     // The stops' locations in route order, and the road route for exactly those stops once the service has answered.
     private List<GeoPoint> stopLocations = [];

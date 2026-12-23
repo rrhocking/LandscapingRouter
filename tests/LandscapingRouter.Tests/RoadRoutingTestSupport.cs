@@ -84,6 +84,30 @@ internal static class RoadSamples
         }
         """;
 
+    // The same route with written steps, as the service sends them when instructions are on. Distances are metres.
+    public const string OrsAnswerWithSteps = """
+        {
+          "type": "FeatureCollection",
+          "features": [{
+            "type": "Feature",
+            "properties": {
+              "segments": [
+                { "distance": 1500.0, "duration": 120.0, "steps": [
+                  { "distance": 900.0, "duration": 70.0, "instruction": "Head north on Main St" },
+                  { "distance": 600.0, "duration": 50.0, "instruction": "Turn left onto Oak Ave" },
+                  { "distance": 0.0, "duration": 0.0, "instruction": "Arrive at your destination" }
+                ] },
+                { "distance": 2500.0, "duration": 300.0 }
+              ]
+            },
+            "geometry": {
+              "type": "LineString",
+              "coordinates": [[-84.3616, 34.0232], [-84.3500, 34.0300], [-84.3400, 34.0400], [-84.3400, 34.0400], [-84.3616, 34.0232]]
+            }
+          }]
+        }
+        """;
+
     public static RoadRoute SomeRoute() =>
         new([Depot, StopA, Depot], [1.5, 2.5], [2.0, 5.0]);
 }
