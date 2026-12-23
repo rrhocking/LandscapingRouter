@@ -71,7 +71,7 @@ public static class DependencyInjection
         var apiKey = config["RoadRouting:ApiKey"];
         var baseUrl = config["RoadRouting:BaseUrl"];
         if (string.IsNullOrWhiteSpace(baseUrl))
-            baseUrl = "https://api.openrouteservice.org/";
+            baseUrl = "https://api.heigit.org/openrouteservice/";
 
         if (mode != AppMode.Demo
             || string.IsNullOrWhiteSpace(apiKey)

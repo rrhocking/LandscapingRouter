@@ -40,7 +40,9 @@ public sealed class OpenRouteServiceRoadRouter(
             var body = JsonSerializer.Serialize(new
             {
                 coordinates = waypoints.Select(p => new[] { p.Longitude, p.Latitude }),
-                instructions = false // turn-by-turn text is not needed, only the line and the leg totals
+                // Turn-by-turn text is not used, but the service only includes the per-leg totals ("segments") when
+                // instructions are on. With them off, version 10.x of the service leaves "segments" out entirely.
+                instructions = true
             });
 
             using var request = new HttpRequestMessage(HttpMethod.Post, DirectionsPath)

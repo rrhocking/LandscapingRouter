@@ -64,7 +64,8 @@ public class OpenRouteServiceRoadRouterTests
         Assert.Equal(3, coordinates.GetArrayLength());
         Assert.Equal(-84.3616, coordinates[0][0].GetDouble(), precision: 6); // longitude first
         Assert.Equal(34.0232, coordinates[0][1].GetDouble(), precision: 6);
-        Assert.False(body.RootElement.GetProperty("instructions").GetBoolean());
+        // Without instructions the service omits the per-leg totals the app needs.
+        Assert.True(body.RootElement.GetProperty("instructions").GetBoolean());
     }
 
     [Theory]
@@ -83,6 +84,7 @@ public class OpenRouteServiceRoadRouterTests
     [InlineData("not json at all")]
     [InlineData("{}")]
     [InlineData("""{ "features": [] }""")]
+    [InlineData("""{ "features": [{ "properties": { "summary": { "distance": 1.0, "duration": 1.0 }, "way_points": [0, 1, 2] }, "geometry": { "type": "LineString", "coordinates": [[-84.3, 34.0], [-84.2, 34.1]] } }] }""")] // no per-leg totals
     public async Task An_unreadable_answer_means_no_road_route(string answer)
     {
         var handler = new StubHandler(() => StubHandler.Json(answer));

@@ -47,12 +47,12 @@ dotnet run --project src/LandscapingRouter.Web --launch-profile Private
 |---|---|---|
 | `App:DepotLatitude` / `App:DepotLongitude` | Where the crew's day starts and ends (the shop) | 34.0232, -84.3616 |
 | `RoadRouting:ApiKey` | Key for road routing (see below). Demo mode only | not set (straight lines) |
-| `RoadRouting:BaseUrl` | Routing service address. Must be `https` | `https://api.openrouteservice.org/` |
+| `RoadRouting:BaseUrl` | Routing service address. Must be `https` | `https://api.heigit.org/openrouteservice/` |
 
 ### Road routing (Demo mode only)
 
 By default the route is drawn as straight lines between stops and distances are straight-line distances. With a free
-[openrouteservice.org](https://openrouteservice.org/) key, the Demo draws the route along real roads (OpenStreetMap data)
+[openrouteservice.org](https://openrouteservice.org/) key (created in a HeiGIT account), the Demo draws the route along real roads (OpenStreetMap data)
 and shows road distance and drive time.
 
 - Set the key as an environment variable, never in a file that is committed: `RoadRouting__ApiKey` (a double underscore
