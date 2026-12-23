@@ -1,3 +1,4 @@
+using LandscapingRouter.Application;
 using LandscapingRouter.Infrastructure;
 using LandscapingRouter.Web.Components;
 
@@ -15,6 +16,9 @@ if (!builder.Environment.IsDevelopment())
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+// Edits to a stop's time and notes on the Day plan page. One per browser session, never saved to the database.
+builder.Services.AddScoped<VisitEdits>();
 
 // A simple "is the app running?" check for the deployment pipeline to call after each release.
 builder.Services.AddHealthChecks();

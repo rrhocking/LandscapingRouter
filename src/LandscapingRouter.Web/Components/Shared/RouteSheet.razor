@@ -1,4 +1,5 @@
 @inject IOptions<AppOptions> Options
+@inject VisitEdits Edits
 
 @* A plain, black-and-white version of the day's route for printing. It is hidden on screen and only shown when the
    page is printed (see the @media print rules in app.css). Everything is written with normal Razor output, which
@@ -38,12 +39,8 @@
                     <td></td><td></td>
                     <td colspan="4">Start at the depot</td>
                 </tr>
-                @if (ShowNextStop)
-                {
-                    @* Leg 0 is the drive from the depot to the first stop. *@
-                    <NextStopRow Destination="@DestinationName(0)" Address="@DestinationAddress(0)" Miles="LegMilesAt(0)"
-                                 Minutes="LegMinutesAt(0)" Steps="StepsAt(0)" ShowDirections="ShowDirections" />
-                }
+                @* Leg 0 is the drive from the depot to the first stop. *@
+                <NextStopRow Leg="legs[0]" ShowDirections="ShowDirections" />
                 @for (var i = 0; i < rows.Count; i++)
                 {
                     var row = rows[i];
@@ -54,16 +51,12 @@
                             <strong>@row.Customer.Name</strong>
                             <div>@row.Customer.Address</div>
                         </td>
-                        <td>@Labels.Duration(ServiceTime.MinutesFor(row.Customer, Date, Options.Value.Mode))</td>
+                        <td>@Labels.Duration(Edits.Minutes(Date, row.Customer.Id, ServiceTime.MinutesFor(row.Customer, Date, Options.Value.Mode)))</td>
                         <td>@Format(row.LegMiles)</td>
-                        <td>@row.Customer.Notes</td>
+                        <td>@Edits.Notes(Date, row.Customer)</td>
                     </tr>
-                    if (ShowNextStop)
-                    {
-                        @* The drive after stop i is leg i + 1: to the next stop, or back to the depot after the last one. *@
-                        <NextStopRow Destination="@DestinationName(i + 1)" Address="@DestinationAddress(i + 1)" Miles="LegMilesAt(i + 1)"
-                                     Minutes="LegMinutesAt(i + 1)" Steps="StepsAt(i + 1)" ShowDirections="ShowDirections" />
-                    }
+                    @* The drive after stop i is leg i + 1: to the next stop, or back to the depot after the last one. *@
+                    <NextStopRow Leg="legs[i + 1]" ShowDirections="ShowDirections" />
                 }
                 <tr class="print-depot">
                     <td></td><td></td>
@@ -94,13 +87,11 @@
     /// <summary>The road route for these visits, when there is one. Without it the sheet shows straight-line miles.</summary>
     [Parameter] public RoadRoute? Road { get; set; }
 
-    /// <summary>Print a "Next:" line after each stop with the next address, miles and drive time.</summary>
-    [Parameter] public bool ShowNextStop { get; set; }
-
     /// <summary>Also print the written turn-by-turn steps. Only possible when a road route with steps exists.</summary>
     [Parameter] public bool ShowDirections { get; set; }
 
     private List<Row> rows = [];
+    private IReadOnlyList<DirectionsLeg> legs = [];
     private double returnMiles;
     private bool usesRoads;
 
@@ -108,35 +99,17 @@
     {
         // Visits without a customer cannot be printed, so they are left out here.
         var stops = Visits.Where(v => v.Customer is not null).ToList();
+        var customers = stops.Select(v => v.Customer!).ToList();
 
-        // The leg maths lives in the Application layer (RouteMetrics) where it is unit tested.
-        // There is one leg per stop, plus the last stop's trip back to the depot.
-        var locations = stops.Select(v => v.Customer!.Location).ToList();
-        var legs = RouteMetrics.LegsKm(Options.Value.Depot, locations, Road);
-        usesRoads = Road is not null && Road.FitsStops(locations.Count);
+        // The leg maths lives in the Application layer (DayDirections) where it is unit tested, and the Route order
+        // table uses the same one. There is one leg per stop, plus the last stop's trip back to the depot.
+        legs = DayDirections.Build(Options.Value.Depot, customers, Road);
+        usesRoads = Road is not null && Road.FitsStops(customers.Count);
 
         rows = stops
-            .Select((v, i) => new Row(v.Sequence, v.Customer!, RouteMetrics.KmToMiles(legs[i])))
+            .Select((v, i) => new Row(v.Sequence, v.Customer!, legs[i].Miles))
             .ToList();
-        returnMiles = legs.Count > 0 ? RouteMetrics.KmToMiles(legs[^1]) : 0;
-    }
-
-    // Leg k is the drive that ends at stop k, or at the depot when k is one past the last stop.
-    private string DestinationName(int leg) => leg < rows.Count ? rows[leg].Customer.Name : "the depot";
-
-    private string? DestinationAddress(int leg) => leg < rows.Count ? rows[leg].Customer.Address : null;
-
-    private double LegMilesAt(int leg) => leg < rows.Count ? rows[leg].LegMiles : returnMiles;
-
-    // Drive time is only known from a road route. With straight lines no time is shown, so none is guessed.
-    private double? LegMinutesAt(int leg) => usesRoads ? Road!.LegsMinutes[leg] : null;
-
-    private IReadOnlyList<RoadStep> StepsAt(int leg)
-    {
-        if (usesRoads)
-            return Road!.StepsFor(leg);
-
-        return [];
+        returnMiles = legs.Count > 0 ? legs[^1].Miles : 0;
     }
 
     private static string Format(double miles) => miles.ToString("0.0", CultureInfo.InvariantCulture);

@@ -1,0 +1,37 @@
+@* The written turn-by-turn steps of one drive. Shows nothing unless directions were asked for. The wording comes back
+   from the routing service, so it is written with normal Razor output, which HTML-encodes it. *@
+
+@if (ShowDirections)
+{
+    if (Steps.Count > 0)
+    {
+        <ol class="print-steps">
+            @foreach (var step in Steps)
+            {
+                <li>@StepText(step)</li>
+            }
+        </ol>
+    }
+    else
+    {
+        <div class="print-steps-none">Written directions are not available for this part of the trip.</div>
+    }
+}
+
+@code {
+    [Parameter] public IReadOnlyList<RoadStep> Steps { get; set; } = [];
+
+    [Parameter] public bool ShowDirections { get; set; }
+
+    private static string StepText(RoadStep step) =>
+        step.Km > 0 ? step.Instruction + " (" + Distance(step.Km) + ")" : step.Instruction;
+
+    // Short steps are easier to read in feet, longer ones in miles.
+    private static string Distance(double km)
+    {
+        var miles = RouteMetrics.KmToMiles(km);
+        return miles >= 0.1
+            ? miles.ToString("0.0", CultureInfo.InvariantCulture) + " mi"
+            : (Math.Round(miles * 5280 / 10) * 10).ToString("0", CultureInfo.InvariantCulture) + " ft";
+    }
+}
