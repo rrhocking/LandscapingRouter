@@ -5,6 +5,7 @@
 @inject TimeProvider Clock
 @inject IJSRuntime Js
 @inject IRoadRouter RoadRouter
+@inject VisitEdits Edits
 @implements IDisposable
 
 <PageTitle>Day plan | Landscaping Router</PageTitle>
@@ -19,10 +20,6 @@
     @if (visits is { Count: > 0 })
     {
         <span class="toolbar-print print-options">
-            <label>
-                <input type="checkbox" @bind="showNextStop" />
-                Next stop and drive time
-            </label>
             <label class="@(road?.HasDirections == true ? null : "muted")"
                    title="@(road?.HasDirections == true ? null : "Needs road routing to be on")">
                 <input type="checkbox" @bind="showDirections" disabled="@(road?.HasDirections != true)" />
@@ -70,31 +67,83 @@ else
 
     <div class="two-col no-print">
         <section class="card">
-            <h2>Route order</h2>
+            <div class="card-head">
+                <h2>Route order</h2>
+                @if (Edits.HasEdits(date))
+                {
+                    <button type="button" @onclick="ResetEdits">Reset edits</button>
+                }
+            </div>
+            <p class="muted small">
+                Time and notes can be changed here. The changes show on screen and on the printed sheet, but they are
+                not saved: a page refresh clears them.
+            </p>
             <div class="table-wrap">
                 <table>
-                    <caption class="visually-hidden">Stops for the selected day, in route order</caption>
+                    <caption class="visually-hidden">Stops for the selected day, in route order. Time and notes can be edited.</caption>
                     <thead>
-                        <tr><th scope="col">#</th><th scope="col">Customer</th><th scope="col">How often</th><th scope="col">Time</th><th scope="col">Notes</th></tr>
+                        <tr><th scope="col">#</th><th scope="col">Customer</th><th scope="col">How often</th><th scope="col">Time (min)</th><th scope="col">Notes</th></tr>
                     </thead>
                     <tbody>
+                        @{
+                            IReadOnlyList<DirectionsLeg> directions = DirectionsOn
+                                ? DayDirections.Build(Options.Value.Depot, visits.Where(x => x.Customer is not null).Select(x => x.Customer!).ToList(), road)
+                                : Array.Empty<DirectionsLeg>();
+                            var legNumber = 0;
+                        }
+                        @if (DirectionsOn && directions.Count > 0)
+                        {
+                            <tr class="route-depot">
+                                <td></td>
+                                <td colspan="4"><strong>Start at the depot</strong></td>
+                            </tr>
+                            <tr class="route-next">
+                                <td></td>
+                                <td colspan="4"><NextStopDetails Leg="directions[0]" ShowDirections="true" Foldable="true" /></td>
+                            </tr>
+                        }
                         @foreach (var v in visits)
                         {
+                            if (v.Customer is not { } c)
+                            {
+                                continue;
+                            }
+
                             <tr>
                                 <td>@v.Sequence</td>
                                 <td>
-                                    <strong>@v.Customer?.Name</strong>
-                                    <div class="muted small">@v.Customer?.Address</div>
+                                    <strong>@c.Name</strong>
+                                    <div class="muted small">@c.Address</div>
                                 </td>
                                 <td>
-                                    @if (v.Customer is not null)
-                                    {
-                                        <span class="badge @Labels.FrequencyCss(v.Customer.Frequency)">@Labels.Frequency(v.Customer.Frequency)</span>
-                                    }
+                                    <span class="badge @Labels.FrequencyCss(c.Frequency)">@Labels.Frequency(c.Frequency)</span>
                                 </td>
-                                <td>@(v.Customer is null ? "" : Labels.Duration(ServiceTime.MinutesFor(v.Customer, date, Options.Value.Mode)))</td>
-                                <td>@v.Customer?.Notes</td>
+                                <td>
+                                    <input type="number" class="cell-input cell-minutes @(Edits.HasMinutesEdit(date, c.Id) ? "edited" : "")"
+                                           min="@VisitEdits.MinMinutes" max="@VisitEdits.MaxMinutes" step="1"
+                                           value="@MinutesFor(c)"
+                                           @onchange="(ChangeEventArgs e) => MinutesChanged(c, e)"
+                                           @key="InputKey(c.Id, 'm')"
+                                           aria-label="Time on site in minutes for @c.Name" />
+                                </td>
+                                <td>
+                                    <input type="text" class="cell-input cell-notes @(Edits.HasNotesEdit(date, c.Id) ? "edited" : "")"
+                                           maxlength="@VisitEdits.MaxNoteLength"
+                                           value="@Edits.Notes(date, c)"
+                                           @onchange="(ChangeEventArgs e) => NotesChanged(c, e)"
+                                           @key="InputKey(c.Id, 'n')"
+                                           aria-label="Notes for @c.Name" />
+                                </td>
                             </tr>
+
+                            legNumber++;
+                            if (DirectionsOn && legNumber < directions.Count)
+                            {
+                                <tr class="route-next">
+                                    <td></td>
+                                    <td colspan="4"><NextStopDetails Leg="directions[legNumber]" ShowDirections="true" Foldable="true" /></td>
+                                </tr>
+                            }
                         }
                     </tbody>
                 </table>
@@ -115,7 +164,7 @@ else
     </div>
 
     <RouteSheet Date="date" Visits="visits" ServiceMinutes="serviceMinutes" Miles="miles" Road="road"
-                ShowNextStop="showNextStop" ShowDirections="showDirections" />
+                ShowDirections="DirectionsOn" />
 }
 
 @code {
@@ -124,9 +173,15 @@ else
     private int serviceMinutes;
     private double miles;
 
-    // What the printed sheet includes, chosen with the two boxes next to the Print button.
-    private bool showNextStop = true;
+    // Whether to show written directions, chosen with the box next to the Print button. They need a road route with
+    // steps, so they only count while one exists (the box is greyed out otherwise).
     private bool showDirections;
+    private bool DirectionsOn => showDirections && road?.HasDirections == true;
+
+    // Edits to a stop's time or notes live in VisitEdits. These two make a box show the old value again when what was
+    // typed is turned down: the revision changes the box's key, so Blazor builds a fresh box instead of keeping the text.
+    private int resetCount;
+    private readonly Dictionary<(int CustomerId, char Field), int> inputRevision = new();
 
     // The stops' locations in route order, and the road route for exactly those stops once the service has answered.
     private List<GeoPoint> stopLocations = [];
@@ -167,7 +222,7 @@ else
         road = null;
         var loaded = await Visits.GetForDateAsync(date);
 
-        serviceMinutes = loaded.Sum(v => v.Customer is null ? 0 : ServiceTime.MinutesFor(v.Customer, date, Options.Value.Mode));
+        serviceMinutes = loaded.Sum(v => v.Customer is null ? 0 : MinutesFor(v.Customer));
         stopLocations = loaded.Where(v => v.Customer is not null).Select(v => v.Customer!.Location).ToList();
         UpdateMiles();
 
@@ -177,6 +232,44 @@ else
         // answers; if it is off, slow or out of quota, the straight-line numbers simply stay.
         roadLookup = new CancellationTokenSource();
         _ = LoadRoadAsync(stopLocations, roadLookup.Token);
+    }
+
+    // The time on site shown for a stop: the edited time if there is one, otherwise the standard one.
+    private int MinutesFor(Customer customer) =>
+        Edits.Minutes(date, customer.Id, ServiceTime.MinutesFor(customer, date, Options.Value.Mode));
+
+    private object InputKey(int customerId, char field) =>
+        (date, customerId, field, resetCount, inputRevision.GetValueOrDefault((customerId, field)));
+
+    private void RejectInput(int customerId, char field) =>
+        inputRevision[(customerId, field)] = inputRevision.GetValueOrDefault((customerId, field)) + 1;
+
+    private void MinutesChanged(Customer customer, ChangeEventArgs e)
+    {
+        var standard = ServiceTime.MinutesFor(customer, date, Options.Value.Mode);
+
+        // Whole minutes within the allowed range only. Anything else is turned down and the box goes back.
+        if (!Edits.TrySetMinutes(date, customer.Id, e.Value?.ToString(), standard))
+            RejectInput(customer.Id, 'm');
+
+        serviceMinutes = visits?.Sum(v => v.Customer is null ? 0 : MinutesFor(v.Customer)) ?? 0;
+    }
+
+    private void NotesChanged(Customer customer, ChangeEventArgs e)
+    {
+        var typed = e.Value?.ToString() ?? "";
+        Edits.SetNotes(date, customer, typed);
+
+        // If cleaning changed the text (spaces trimmed, cut to the limit), show the cleaned text in the box.
+        if (!string.Equals(typed, Edits.Notes(date, customer) ?? "", StringComparison.Ordinal))
+            RejectInput(customer.Id, 'n');
+    }
+
+    private void ResetEdits()
+    {
+        Edits.ResetDay(date);
+        resetCount++;
+        serviceMinutes = visits?.Sum(v => v.Customer is null ? 0 : MinutesFor(v.Customer)) ?? 0;
     }
 
     private async Task LoadRoadAsync(List<GeoPoint> stops, CancellationToken ct)

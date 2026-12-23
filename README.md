@@ -71,9 +71,14 @@ and shows road distance and drive time.
   sees which area is viewed. It is on by default; set `App:ShowStreetMap` to `false` to turn it off.
   The **Print day plan** button prints a plain route sheet (stops in order, address, time on site, miles from the
   previous stop, and a box to tick off each one) instead of the screen. It works from the browser's print dialog,
-  so "Save as PDF" works too. Two boxes next to the button choose what else goes on the sheet: a **Next stop and
-  drive time** line after each stop (next address, miles, and drive time when road routing is on), and **Written
-  directions**, the turn-by-turn steps, which need road routing and are left out of the sheet without it.
+  so "Save as PDF" works too. After each stop the sheet has a **Next:** line (the next stop's name and address, the
+  miles, and the drive time when road routing is on). The **Written directions** box next to the button adds the
+  turn-by-turn steps to the sheet and to the Route order table, where each step list can be folded. The box needs road
+  routing and is greyed out without it.
+  In the Route order table the **Time** and **Notes** of each stop can be edited. The change shows on screen and on the
+  printed sheet, applies to that stop on that day only, and stays while you move between days. It is never saved to the
+  database: a page refresh clears it, and **Reset edits** puts the day's original values back. Edits belong to the
+  browser session that typed them and are not seen by other visitors.
 - **Customers:** searchable list with frequency badges.
 - **About:** a short explanation for visitors of the public demo.
 - **/health:** answers `200 Healthy` when the app is running. Deployment checks call it after each release. It shows nothing else.

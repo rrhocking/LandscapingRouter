@@ -1,0 +1,36 @@
+@* "Next: <place, address> - miles, drive time" for one drive of the day, with the written steps underneath when they
+   are asked for. The printed sheet and the Route order table both use this, so they always say the same thing.
+   With Foldable the line becomes a heading that can be opened and closed. All text is HTML-encoded by Razor. *@
+
+@if (Foldable)
+{
+    <details class="next-details" open>
+        <summary><strong>Next:</strong> @Summary</summary>
+        <DirectionSteps Steps="Leg.Steps" ShowDirections="ShowDirections" />
+    </details>
+}
+else
+{
+    <div><strong>Next:</strong> @Summary</div>
+    <DirectionSteps Steps="Leg.Steps" ShowDirections="ShowDirections" />
+}
+
+@code {
+    [Parameter, EditorRequired] public DirectionsLeg Leg { get; set; } = default!;
+
+    [Parameter] public bool ShowDirections { get; set; }
+
+    [Parameter] public bool Foldable { get; set; }
+
+    // For example: "Library, 1 Main St - 3.2 mi, about 9 min driving". The drive time is left out when it is not known.
+    private string Summary
+    {
+        get
+        {
+            var where = string.IsNullOrWhiteSpace(Leg.Address) ? Leg.Destination : Leg.Destination + ", " + Leg.Address;
+            var far = Leg.Miles.ToString("0.0", CultureInfo.InvariantCulture) + " mi";
+            var time = Leg.Minutes is { } minutes ? ", about " + Labels.Duration((int)Math.Round(minutes)) + " driving" : "";
+            return where + " \u2013 " + far + time;
+        }
+    }
+}
