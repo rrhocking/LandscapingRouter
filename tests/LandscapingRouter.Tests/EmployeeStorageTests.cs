@@ -80,7 +80,7 @@ public sealed class EmployeeStorageTests : IDisposable
             Assert.NotEmpty(e.Availability);
             Assert.Contains(e.JobTitle, JobTitles.All);
         });
-        var crew = Assert.Single(await repo.GetCrewsAsync());
+        var crew = (await repo.GetCrewsAsync()).Single(c => c.Name == "Crew 1");
         Assert.Equal(2, all.Count(e => e.CrewId == crew.Id));
     }
 

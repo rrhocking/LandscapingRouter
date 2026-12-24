@@ -90,6 +90,14 @@ and shows road distance and drive time.
   (`Employees__EditPassphrase`, `Employees__ContactMessage`), never in the repository. With no passphrase set, editing
   stays locked. Wrong guesses are slowed down per browser session (5 free tries, then waits that double) and for the
   whole site, and the passphrase is compared in constant time.
+- **Crews (Demo mode only):** up to 5 crews, each with a name, size, color and notes, plus a week grid that sets which
+  crew each employee works on each day (an employee is on at most one crew per day). **Previous week / This week / Next
+  week** move between weeks, **Copy previous week** fills the grid from the week before, and nothing is saved until
+  **Save week**. Crew totals under each day show how many people are on each crew against its size, and warn when it is
+  over. It uses the same passphrase unlock as Employees, so unlocking once covers both tabs. Everything can be edited
+  or deleted. Deleting a crew moves its planned visits to the oldest remaining crew, clears it as people's usual crew and
+  removes its day assignments; the last crew cannot be deleted. Edits are saved to the demo database, which is
+  re-seeded on every start. The Employees tab's crew is each person's usual crew; the Crews tab sets who really works where.
 - **Customers:** searchable list with frequency badges.
 - **About:** a short explanation for visitors of the public demo.
 - **/health:** answers `200 Healthy` when the app is running. Deployment checks call it after each release. It shows nothing else.

@@ -1,7 +1,6 @@
 @page "/employees"
 @inject IEmployeeRepository Repository
 @inject IOptions<AppOptions> Options
-@inject IOptions<EmployeeOptions> EmployeeSettings
 @inject EditGate Gate
 @inject TimeProvider Clock
 
@@ -21,51 +20,12 @@ else
 {
     <p class="muted">Every employee here is made up, including the names, phone numbers and emails.</p>
 
-    <div class="toolbar" role="group" aria-label="Editing">
-        @if (Gate.IsUnlocked)
-        {
-            <span class="badge badge-green">Editing is unlocked</span>
-            <button type="button" @onclick="LockEditing">Lock editing</button>
-        }
-        else
-        {
-            <button type="button" @onclick="OpenGate">Edit</button>
-        }
+    <EditLockBar OnLockChanged="OnLockChanged">
         @if (savedMessage is not null)
         {
             <span role="status" class="muted">@savedMessage</span>
         }
-    </div>
-
-    @if (showGate && !Gate.IsUnlocked)
-    {
-        <section class="card gate" aria-labelledby="gate-title">
-            <h2 id="gate-title" class="visually-hidden">Unlock editing</h2>
-            @* The message comes from a setting (Employees__ContactMessage), never from the code. Razor encodes it. *@
-            <p>@EmployeeSettings.Value.ContactMessageOrDefault</p>
-
-            @if (Gate.IsConfigured)
-            {
-                <form @onsubmit="Unlock">
-                    <label for="edit-passphrase">Edit passphrase</label>
-                    <input id="edit-passphrase" type="password" autocomplete="off" maxlength="200"
-                           @bind="typedPassphrase" @bind:event="oninput" />
-                    <button type="submit">Unlock</button>
-                    <button type="button" @onclick="CloseGate">Cancel</button>
-                </form>
-            }
-            else
-            {
-                <p class="muted">Editing is switched off on this site.</p>
-                <button type="button" @onclick="CloseGate">Close</button>
-            }
-
-            @if (gateMessage is not null)
-            {
-                <p role="alert" class="error">@gateMessage</p>
-            }
-        </section>
-    }
+    </EditLockBar>
 
     @if (editing is not null && form is not null && Gate.IsUnlocked)
     {
@@ -97,7 +57,7 @@ else
                         }
                     </select>
                 </label>
-                <label>Crew
+                <label>Usual crew
                     <select @bind="form.CrewId">
                         <option value="">No crew</option>
                         @foreach (var crew in crews)
@@ -157,7 +117,7 @@ else
                     <tr>
                         <th scope="col">ID</th>
                         <th scope="col">Employee</th>
-                        <th scope="col">Crew</th>
+                        <th scope="col">Usual crew</th>
                         <th scope="col">Contact</th>
                         <th scope="col">Hired</th>
                         <th scope="col">Status</th>
@@ -209,9 +169,6 @@ else
     private IReadOnlyList<Employee>? employees;
     private IReadOnlyList<Crew> crews = [];
 
-    private bool showGate;
-    private string typedPassphrase = "";
-    private string? gateMessage;
     private string? savedMessage;
 
     private Employee? editing;
@@ -231,52 +188,8 @@ else
         employees = await Repository.GetAllAsync();
     }
 
-    private void OpenGate()
+    private void OnLockChanged()
     {
-        showGate = true;
-        gateMessage = null;
-        savedMessage = null;
-    }
-
-    private void CloseGate()
-    {
-        showGate = false;
-        typedPassphrase = "";
-        gateMessage = null;
-    }
-
-    private void Unlock()
-    {
-        // What was typed is used once and then dropped, so it is never kept in the page's state.
-        var typed = typedPassphrase.Length > 200 ? typedPassphrase[..200] : typedPassphrase;
-        typedPassphrase = "";
-
-        switch (Gate.TryUnlock(typed, out var wait))
-        {
-            case UnlockResult.Unlocked:
-                showGate = false;
-                gateMessage = null;
-                break;
-            case UnlockResult.WrongPassphrase:
-                gateMessage = "That passphrase is not right.";
-                break;
-            case UnlockResult.TooManyAttempts:
-                gateMessage = $"Too many tries. Please wait {WaitText(wait)} and try again.";
-                break;
-            default:
-                gateMessage = "Editing is switched off on this site.";
-                break;
-        }
-    }
-
-    private static string WaitText(TimeSpan wait) =>
-        wait.TotalSeconds < 90
-            ? $"{Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds))} seconds"
-            : $"{(int)Math.Ceiling(wait.TotalMinutes)} minutes";
-
-    private void LockEditing()
-    {
-        Gate.Lock();
         editing = null;
         form = null;
         errors = [];
@@ -312,8 +225,7 @@ else
         {
             editing = null;
             form = null;
-            showGate = true;
-            gateMessage = "Editing was locked again. Enter the passphrase to continue.";
+            savedMessage = "Editing was locked again. Click Edit and enter the passphrase to continue.";
             return;
         }
 
