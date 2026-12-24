@@ -113,7 +113,7 @@ else
                     <input type="text" maxlength="@EmployeeRules.MaxEmailLength" @bind="form.Email" />
                 </label>
                 <label>Hire date
-                    <input type="date" @bind="form.HireDate" />
+                    <input type="date" value="@form.HireDate" @onchange="e => form.HireDate = e.Value?.ToString() ?? string.Empty" />
                 </label>
                 <label class="check">
                     <input type="checkbox" @bind="form.Active" /> Active
@@ -134,8 +134,8 @@ else
                                 <option value="@day">@day</option>
                             }
                         </select>
-                        <input type="time" @bind="window.Start" aria-label="Start time" />
-                        <input type="time" @bind="window.End" aria-label="End time" />
+                        <input type="time" value="@window.Start" @onchange="e => window.Start = e.Value?.ToString() ?? string.Empty" aria-label="Start time" />
+                        <input type="time" value="@window.End" @onchange="e => window.End = e.Value?.ToString() ?? string.Empty" aria-label="End time" />
                         <button type="button" @onclick="() => RemoveWindow(window)">Remove</button>
                     </div>
                 }
