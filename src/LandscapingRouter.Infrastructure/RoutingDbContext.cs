@@ -8,6 +8,8 @@ public class RoutingDbContext(DbContextOptions<RoutingDbContext> options) : DbCo
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Crew> Crews => Set<Crew>();
     public DbSet<Visit> Visits => Set<Visit>();
+    public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<EmployeeAvailability> EmployeeAvailabilities => Set<EmployeeAvailability>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -22,6 +24,24 @@ public class RoutingDbContext(DbContextOptions<RoutingDbContext> options) : DbCo
         });
 
         modelBuilder.Entity<Crew>(e => e.Property(c => c.Name).IsRequired().HasMaxLength(80));
+
+        modelBuilder.Entity<Employee>(e =>
+        {
+            e.HasKey(x => x.EmployeeId);
+            e.Property(x => x.FirstName).IsRequired().HasMaxLength(50);
+            e.Property(x => x.LastName).IsRequired().HasMaxLength(50);
+            e.Property(x => x.JobTitle).IsRequired().HasMaxLength(50);
+            e.Property(x => x.Phone).HasMaxLength(30);
+            e.Property(x => x.Email).HasMaxLength(100);
+            e.Property(x => x.Notes).HasMaxLength(200);
+            e.Ignore(x => x.FullName);
+
+            // A person can work on one crew, or none. Removing a crew leaves its people unassigned.
+            e.HasOne(x => x.Crew).WithMany().HasForeignKey(x => x.CrewId).OnDelete(DeleteBehavior.SetNull);
+            e.HasMany(x => x.Availability).WithOne(a => a.Employee).HasForeignKey(a => a.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EmployeeAvailability>(e => e.HasIndex(a => new { a.EmployeeId, a.Day }));
 
         modelBuilder.Entity<Visit>(e =>
         {

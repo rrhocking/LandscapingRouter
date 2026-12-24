@@ -1,0 +1,336 @@
+@page "/employees"
+@inject IEmployeeRepository Repository
+@inject IOptions<AppOptions> Options
+@inject IOptions<EmployeeOptions> EmployeeSettings
+@inject EditGate Gate
+@inject TimeProvider Clock
+
+<PageTitle>Employees | Landscaping Router</PageTitle>
+
+<h1>Employees</h1>
+
+@if (Options.Value.Mode != AppMode.Demo)
+{
+    <p class="muted">The Employees page is only available in Demo mode.</p>
+}
+else if (employees is null)
+{
+    <p class="muted">Loading employees...</p>
+}
+else
+{
+    <p class="muted">Every employee here is made up, including the names, phone numbers and emails.</p>
+
+    <div class="toolbar" role="group" aria-label="Editing">
+        @if (Gate.IsUnlocked)
+        {
+            <span class="badge badge-green">Editing is unlocked</span>
+            <button type="button" @onclick="LockEditing">Lock editing</button>
+        }
+        else
+        {
+            <button type="button" @onclick="OpenGate">Edit</button>
+        }
+        @if (savedMessage is not null)
+        {
+            <span role="status" class="muted">@savedMessage</span>
+        }
+    </div>
+
+    @if (showGate && !Gate.IsUnlocked)
+    {
+        <section class="card gate" aria-labelledby="gate-title">
+            <h2 id="gate-title" class="visually-hidden">Unlock editing</h2>
+            @* The message comes from a setting (Employees__ContactMessage), never from the code. Razor encodes it. *@
+            <p>@EmployeeSettings.Value.ContactMessageOrDefault</p>
+
+            @if (Gate.IsConfigured)
+            {
+                <form @onsubmit="Unlock">
+                    <label for="edit-passphrase">Edit passphrase</label>
+                    <input id="edit-passphrase" type="password" autocomplete="off" maxlength="200"
+                           @bind="typedPassphrase" @bind:event="oninput" />
+                    <button type="submit">Unlock</button>
+                    <button type="button" @onclick="CloseGate">Cancel</button>
+                </form>
+            }
+            else
+            {
+                <p class="muted">Editing is switched off on this site.</p>
+                <button type="button" @onclick="CloseGate">Close</button>
+            }
+
+            @if (gateMessage is not null)
+            {
+                <p role="alert" class="error">@gateMessage</p>
+            }
+        </section>
+    }
+
+    @if (editing is not null && form is not null && Gate.IsUnlocked)
+    {
+        <section class="card edit-panel" aria-labelledby="edit-title">
+            <h2 id="edit-title">Edit @editing.FullName</h2>
+
+            @if (errors.Count > 0)
+            {
+                <ul class="error-list" role="alert">
+                    @foreach (var message in errors)
+                    {
+                        <li>@message</li>
+                    }
+                </ul>
+            }
+
+            <div class="field-grid">
+                <label>First name
+                    <input type="text" maxlength="@EmployeeRules.MaxNameLength" @bind="form.FirstName" />
+                </label>
+                <label>Last name
+                    <input type="text" maxlength="@EmployeeRules.MaxNameLength" @bind="form.LastName" />
+                </label>
+                <label>Job title
+                    <select @bind="form.JobTitle">
+                        @foreach (var title in JobTitles.All)
+                        {
+                            <option value="@title">@title</option>
+                        }
+                    </select>
+                </label>
+                <label>Crew
+                    <select @bind="form.CrewId">
+                        <option value="">No crew</option>
+                        @foreach (var crew in crews)
+                        {
+                            <option value="@crew.Id">@crew.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>Phone
+                    <input type="text" maxlength="@EmployeeRules.MaxPhoneLength" @bind="form.Phone" />
+                </label>
+                <label>Email
+                    <input type="text" maxlength="@EmployeeRules.MaxEmailLength" @bind="form.Email" />
+                </label>
+                <label>Hire date
+                    <input type="date" @bind="form.HireDate" />
+                </label>
+                <label class="check">
+                    <input type="checkbox" @bind="form.Active" /> Active
+                </label>
+                <label class="wide">Notes
+                    <input type="text" maxlength="@EmployeeRules.MaxNotesLength" @bind="form.Notes" />
+                </label>
+            </div>
+
+            <fieldset class="windows">
+                <legend>Availability (one row for each window of time)</legend>
+                @foreach (var window in form.Windows)
+                {
+                    <div class="window-row">
+                        <select @bind="window.Day" aria-label="Day">
+                            @foreach (var day in WeekDays)
+                            {
+                                <option value="@day">@day</option>
+                            }
+                        </select>
+                        <input type="time" @bind="window.Start" aria-label="Start time" />
+                        <input type="time" @bind="window.End" aria-label="End time" />
+                        <button type="button" @onclick="() => RemoveWindow(window)">Remove</button>
+                    </div>
+                }
+                <button type="button" @onclick="AddWindow" disabled="@(form.Windows.Count >= EmployeeRules.MaxWindows)">Add window</button>
+            </fieldset>
+
+            <div class="toolbar">
+                <button type="button" class="primary" @onclick="SaveAsync">Save</button>
+                <button type="button" @onclick="CancelEdit">Cancel</button>
+            </div>
+        </section>
+    }
+
+    <section class="card">
+        <div class="table-wrap">
+            <table>
+                <caption class="visually-hidden">Employee list</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">ID</th>
+                        <th scope="col">Employee</th>
+                        <th scope="col">Crew</th>
+                        <th scope="col">Contact</th>
+                        <th scope="col">Hired</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Available</th>
+                        <th scope="col">Notes</th>
+                        @if (Gate.IsUnlocked)
+                        {
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var employee in employees)
+                    {
+                        <tr class="@(employee.Active ? null : "inactive")">
+                            <td>@employee.EmployeeId</td>
+                            <td>
+                                <strong>@employee.FullName</strong>
+                                <div class="muted small">@employee.JobTitle</div>
+                            </td>
+                            <td>@(employee.Crew?.Name ?? "Not on a crew")</td>
+                            <td>
+                                @employee.Phone
+                                <div class="muted small">@employee.Email</div>
+                            </td>
+                            <td>@employee.HireDate.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)</td>
+                            <td><span class="badge @(employee.Active ? "badge-green" : "badge-amber")">@(employee.Active ? "Active" : "Inactive")</span></td>
+                            <td>@AvailabilitySummary.Describe(employee.Availability)</td>
+                            <td>@employee.Notes</td>
+                            @if (Gate.IsUnlocked)
+                            {
+                                <td><button type="button" @onclick="() => BeginEdit(employee)">Edit</button></td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    private static readonly DayOfWeek[] WeekDays =
+    [
+        DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday,
+        DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday
+    ];
+
+    private IReadOnlyList<Employee>? employees;
+    private IReadOnlyList<Crew> crews = [];
+
+    private bool showGate;
+    private string typedPassphrase = "";
+    private string? gateMessage;
+    private string? savedMessage;
+
+    private Employee? editing;
+    private EmployeeForm? form;
+    private List<string> errors = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Demo mode only. In Private mode the page says so and never touches the employee table.
+        if (Options.Value.Mode == AppMode.Demo)
+            await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        crews = await Repository.GetCrewsAsync();
+        employees = await Repository.GetAllAsync();
+    }
+
+    private void OpenGate()
+    {
+        showGate = true;
+        gateMessage = null;
+        savedMessage = null;
+    }
+
+    private void CloseGate()
+    {
+        showGate = false;
+        typedPassphrase = "";
+        gateMessage = null;
+    }
+
+    private void Unlock()
+    {
+        // What was typed is used once and then dropped, so it is never kept in the page's state.
+        var typed = typedPassphrase.Length > 200 ? typedPassphrase[..200] : typedPassphrase;
+        typedPassphrase = "";
+
+        switch (Gate.TryUnlock(typed, out var wait))
+        {
+            case UnlockResult.Unlocked:
+                showGate = false;
+                gateMessage = null;
+                break;
+            case UnlockResult.WrongPassphrase:
+                gateMessage = "That passphrase is not right.";
+                break;
+            case UnlockResult.TooManyAttempts:
+                gateMessage = $"Too many tries. Please wait {WaitText(wait)} and try again.";
+                break;
+            default:
+                gateMessage = "Editing is switched off on this site.";
+                break;
+        }
+    }
+
+    private static string WaitText(TimeSpan wait) =>
+        wait.TotalSeconds < 90
+            ? $"{Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds))} seconds"
+            : $"{(int)Math.Ceiling(wait.TotalMinutes)} minutes";
+
+    private void LockEditing()
+    {
+        Gate.Lock();
+        editing = null;
+        form = null;
+        errors = [];
+        savedMessage = null;
+    }
+
+    private void BeginEdit(Employee employee)
+    {
+        editing = employee;
+        form = EmployeeForm.From(employee);
+        errors = [];
+        savedMessage = null;
+    }
+
+    private void CancelEdit()
+    {
+        editing = null;
+        form = null;
+        errors = [];
+    }
+
+    private void AddWindow() => form?.Windows.Add(new AvailabilityForm());
+
+    private void RemoveWindow(AvailabilityForm window) => form?.Windows.Remove(window);
+
+    private async Task SaveAsync()
+    {
+        if (editing is null || form is null)
+            return;
+
+        // The unlock runs out after a while. Check again here, on the server, right before anything is saved.
+        if (!Gate.IsUnlocked)
+        {
+            editing = null;
+            form = null;
+            showGate = true;
+            gateMessage = "Editing was locked again. Enter the passphrase to continue.";
+            return;
+        }
+
+        var today = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+        var result = EmployeeRules.Validate(form, crews.Select(c => c.Id).ToList(), today);
+        if (!result.IsValid)
+        {
+            errors = result.Errors.ToList();
+            return;
+        }
+
+        var saved = await Repository.UpdateAsync(editing.EmployeeId, result.Update!);
+        savedMessage = saved ? $"Saved {result.Update!.FirstName} {result.Update.LastName}." : "That employee could not be saved.";
+
+        editing = null;
+        form = null;
+        errors = [];
+        await LoadAsync();
+    }
+}

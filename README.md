@@ -47,6 +47,8 @@ dotnet run --project src/LandscapingRouter.Web --launch-profile Private
 |---|---|---|
 | `App:DepotLatitude` / `App:DepotLongitude` | Where the crew's day starts and ends (the shop) | 34.0232, -84.3616 |
 | `RoadRouting:ApiKey` | Key for road routing (see below). Demo mode only | not set (straight lines) |
+| `Employees:EditPassphrase` | Passphrase that unlocks editing on the Employees page (Demo mode only). Set it as the application setting `Employees__EditPassphrase`, never in a file that is committed | not set (editing stays locked) |
+| `Employees:ContactMessage` | Message shown above the passphrase box on the Employees page. Set it as `Employees__ContactMessage` | a short "editing is locked" line |
 | `RoadRouting:BaseUrl` | Routing service address. Must be `https` | `https://api.heigit.org/openrouteservice/` |
 
 ### Road routing (Demo mode only)
@@ -79,6 +81,15 @@ and shows road distance and drive time.
   printed sheet, applies to that stop on that day only, and stays while you move between days. It is never saved to the
   database: a page refresh clears it, and **Reset edits** puts the day's original values back. Edits belong to the
   browser session that typed them and are not seen by other visitors.
+- **Employees (Demo mode only):** 15 made-up landscaper employees (names, contact details and availability are all invented)
+  with job title, crew, hire date, Active/Inactive status and weekly availability. The **Edit** button asks for a passphrase;
+  once unlocked (for 30 minutes, or until **Lock editing**), each row can be edited: name, job title, crew, phone, email,
+  hire date, Active, notes and availability windows. Everything typed is checked on the server again before it is saved.
+  Edits are saved to the demo database, which is wiped and re-seeded each time the app starts. Employees cannot be added
+  or deleted here. The passphrase and the message above the box live only in Azure application settings
+  (`Employees__EditPassphrase`, `Employees__ContactMessage`), never in the repository. With no passphrase set, editing
+  stays locked. Wrong guesses are slowed down per browser session (5 free tries, then waits that double) and for the
+  whole site, and the passphrase is compared in constant time.
 - **Customers:** searchable list with frequency badges.
 - **About:** a short explanation for visitors of the public demo.
 - **/health:** answers `200 Healthy` when the app is running. Deployment checks call it after each release. It shows nothing else.
