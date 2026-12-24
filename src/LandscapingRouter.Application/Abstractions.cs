@@ -29,6 +29,32 @@ public interface IEmployeeRepository
     Task<bool> UpdateAsync(int employeeId, EmployeeUpdate update, CancellationToken ct = default);
 }
 
+public enum CrewDeleteResult { Deleted, NotFound, LastCrew }
+
+public interface ICrewRepository
+{
+    /// <summary>Every crew with its color and notes, oldest first.</summary>
+    Task<IReadOnlyList<CrewInfo>> GetAllAsync(CancellationToken ct = default);
+
+    /// <summary>Adds a crew and returns its id, or null when there are already <see cref="CrewRules.MaxCrews"/>.</summary>
+    Task<int?> AddAsync(CrewUpdate update, CancellationToken ct = default);
+
+    /// <summary>Returns false when there is no such crew.</summary>
+    Task<bool> UpdateAsync(int crewId, CrewUpdate update, CancellationToken ct = default);
+
+    /// <summary>
+    /// Deletes a crew. Its planned visits move to the oldest remaining crew, its people lose it as their usual crew,
+    /// and its day assignments are removed. The last crew cannot be deleted.
+    /// </summary>
+    Task<CrewDeleteResult> DeleteAsync(int crewId, CancellationToken ct = default);
+
+    /// <summary>Everyone's crew for each day of the week that starts on <paramref name="weekStart"/> (a Monday).</summary>
+    Task<IReadOnlyList<AssignmentEntry>> GetWeekAsync(DateOnly weekStart, CancellationToken ct = default);
+
+    /// <summary>Replaces the whole week's assignments. Returns false (and changes nothing) when anything is invalid.</summary>
+    Task<bool> SaveWeekAsync(DateOnly weekStart, IReadOnlyList<AssignmentEntry> entries, CancellationToken ct = default);
+}
+
 public interface IRouteSolver
 {
     /// <summary>Returns the stops in the order they should be visited, starting from <paramref name="start"/>.</summary>

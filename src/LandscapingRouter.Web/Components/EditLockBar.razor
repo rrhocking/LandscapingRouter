@@ -1,0 +1,106 @@
+@inject EditGate Gate
+@inject IOptions<EmployeeOptions> Settings
+
+@* The Edit / Lock button and the passphrase box, shared by every page that has protected editing. *@
+<div class="toolbar" role="group" aria-label="Editing">
+    @if (Gate.IsUnlocked)
+    {
+        <span class="badge badge-green">Editing is unlocked</span>
+        <button type="button" @onclick="LockAsync">Lock editing</button>
+    }
+    else
+    {
+        <button type="button" @onclick="OpenGate">Edit</button>
+    }
+    @ChildContent
+</div>
+
+@if (showGate && !Gate.IsUnlocked)
+{
+    <section class="card gate" aria-labelledby="gate-title">
+        <h2 id="gate-title" class="visually-hidden">Unlock editing</h2>
+        @* The message comes from a setting (Employees__ContactMessage), never from the code. Razor encodes it. *@
+        <p>@Settings.Value.ContactMessageOrDefault</p>
+
+        @if (Gate.IsConfigured)
+        {
+            <form @onsubmit="UnlockAsync">
+                <label for="edit-passphrase">Edit passphrase</label>
+                <input id="edit-passphrase" type="password" autocomplete="off" maxlength="200"
+                       @bind="typedPassphrase" @bind:event="oninput" />
+                <button type="submit">Unlock</button>
+                <button type="button" @onclick="CloseGate">Cancel</button>
+            </form>
+        }
+        else
+        {
+            <p class="muted">Editing is switched off on this site.</p>
+            <button type="button" @onclick="CloseGate">Close</button>
+        }
+
+        @if (gateMessage is not null)
+        {
+            <p role="alert" class="error">@gateMessage</p>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Called after editing is unlocked or locked, so the page can drop any half-finished edit.</summary>
+    [Parameter] public EventCallback OnLockChanged { get; set; }
+
+    private bool showGate;
+    private string typedPassphrase = "";
+    private string? gateMessage;
+
+    private void OpenGate()
+    {
+        showGate = true;
+        gateMessage = null;
+    }
+
+    private void CloseGate()
+    {
+        showGate = false;
+        typedPassphrase = "";
+        gateMessage = null;
+    }
+
+    private async Task UnlockAsync()
+    {
+        // What was typed is used once and then dropped, so it is never kept in the page's state.
+        var typed = typedPassphrase.Length > 200 ? typedPassphrase[..200] : typedPassphrase;
+        typedPassphrase = "";
+
+        switch (Gate.TryUnlock(typed, out var wait))
+        {
+            case UnlockResult.Unlocked:
+                showGate = false;
+                gateMessage = null;
+                await OnLockChanged.InvokeAsync();
+                break;
+            case UnlockResult.WrongPassphrase:
+                gateMessage = "That passphrase is not right.";
+                break;
+            case UnlockResult.TooManyAttempts:
+                gateMessage = $"Too many tries. Please wait {WaitText(wait)} and try again.";
+                break;
+            default:
+                gateMessage = "Editing is switched off on this site.";
+                break;
+        }
+    }
+
+    private async Task LockAsync()
+    {
+        Gate.Lock();
+        await OnLockChanged.InvokeAsync();
+    }
+
+    private static string WaitText(TimeSpan wait) =>
+        wait.TotalSeconds < 90
+            ? $"{Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds))} seconds"
+            : $"{(int)Math.Ceiling(wait.TotalMinutes)} minutes";
+}

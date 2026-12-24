@@ -196,3 +196,16 @@ tbody tr:hover { background: var(--green-50); }
     .print-steps-none { font-style: italic; }
     .sheet-check { display: inline-block; width: 16px; height: 16px; border: 2px solid #000; }
 }
+
+/* Crews page: colour is always shown next to the crew's name, never on its own. */
+.swatch { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; vertical-align: middle; border: 1px solid rgba(0, 0, 0, .25); }
+.swatch-green { background: #2e7d32; }
+.swatch-blue { background: #1565c0; }
+.swatch-orange { background: #ef6c00; }
+.swatch-purple { background: #6a1b9a; }
+.swatch-red { background: #c62828; }
+.week-grid th, .week-grid td { vertical-align: top; }
+.week-grid select { max-width: 9rem; font: inherit; padding: .2rem .3rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
+.week-grid td.off { background: rgba(0, 0, 0, .04); }
+.week-grid .totals td { font-size: .85rem; }
+.week-grid .over { color: #9b1c1c; font-weight: 600; }

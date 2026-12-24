@@ -1,0 +1,467 @@
+@page "/crews"
+@inject ICrewRepository Repository
+@inject IEmployeeRepository EmployeeRepository
+@inject IOptions<AppOptions> Options
+@inject EditGate Gate
+@inject TimeProvider Clock
+
+<PageTitle>Crews | Landscaping Router</PageTitle>
+
+<h1>Crews</h1>
+
+@if (Options.Value.Mode != AppMode.Demo)
+{
+    <p class="muted">The Crews page is only available in Demo mode.</p>
+}
+else if (crews is null || employees is null)
+{
+    <p class="muted">Loading crews...</p>
+}
+else
+{
+    <p class="muted">Crews and assignments here are made up. Up to @CrewRules.MaxCrews crews, and each person works on one crew per day.</p>
+
+    <EditLockBar OnLockChanged="OnLockChanged">
+        @if (message is not null)
+        {
+            <span role="status" class="muted">@message</span>
+        }
+    </EditLockBar>
+
+    <section class="card" aria-labelledby="crews-title">
+        <div class="card-head">
+            <h2 id="crews-title">Crews (@crews.Count of @CrewRules.MaxCrews)</h2>
+            @if (Gate.IsUnlocked)
+            {
+                <button type="button" @onclick="BeginAdd" disabled="@(crews.Count >= CrewRules.MaxCrews)">Add crew</button>
+            }
+        </div>
+
+        <div class="table-wrap">
+            <table>
+                <caption class="visually-hidden">Crew list</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Crew</th>
+                        <th scope="col">Size</th>
+                        <th scope="col">Notes</th>
+                        @if (Gate.IsUnlocked)
+                        {
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var crew in crews)
+                    {
+                        <tr>
+                            <td><span class="swatch swatch-@crew.Color" aria-hidden="true"></span> <strong>@crew.Name</strong> <span class="muted small">(@ColorLabel(crew.Color))</span></td>
+                            <td>@crew.Size</td>
+                            <td>@crew.Notes</td>
+                            @if (Gate.IsUnlocked)
+                            {
+                                <td>
+                                    @if (confirmDeleteId == crew.Id)
+                                    {
+                                        <span role="alert">Delete @crew.Name? Its planned visits move to @HeirName(crew.Id), and its people and day assignments are cleared.</span>
+                                        <button type="button" @onclick="() => DeleteAsync(crew.Id)">Yes, delete</button>
+                                        <button type="button" @onclick="() => confirmDeleteId = null">Keep</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" @onclick="() => BeginEdit(crew)">Edit</button>
+                                        <button type="button" @onclick="() => confirmDeleteId = crew.Id" disabled="@(crews.Count <= 1)">Delete</button>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @if (crewForm is not null && Gate.IsUnlocked)
+    {
+        <section class="card edit-panel" aria-labelledby="crew-edit-title">
+            <h2 id="crew-edit-title">@(editingCrewId is null ? "Add a crew" : "Edit crew")</h2>
+
+            @if (crewErrors.Count > 0)
+            {
+                <ul class="error-list" role="alert">
+                    @foreach (var error in crewErrors)
+                    {
+                        <li>@error</li>
+                    }
+                </ul>
+            }
+
+            <div class="field-grid">
+                <label>Name
+                    <input type="text" maxlength="@CrewRules.MaxNameLength" @bind="crewForm.Name" />
+                </label>
+                <label>Size (people)
+                    <input type="text" inputmode="numeric" maxlength="2" @bind="crewForm.Size" />
+                </label>
+                <label>Color
+                    <select @bind="crewForm.Color">
+                        @foreach (var color in CrewColors.All)
+                        {
+                            <option value="@color.Key">@color.Label</option>
+                        }
+                    </select>
+                </label>
+                <label class="wide">Notes
+                    <input type="text" maxlength="@CrewRules.MaxNotesLength" @bind="crewForm.Notes" />
+                </label>
+            </div>
+
+            <div class="toolbar">
+                <button type="button" class="primary" @onclick="SaveCrewAsync">Save crew</button>
+                <button type="button" @onclick="CancelCrewEdit">Cancel</button>
+            </div>
+        </section>
+    }
+
+    <section class="card" aria-labelledby="week-title">
+        <div class="card-head">
+            <h2 id="week-title">Week of @weekStart.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)</h2>
+            <div class="toolbar">
+                <button type="button" @onclick="() => ChangeWeekAsync(-7)">Previous week</button>
+                <button type="button" @onclick="() => ChangeWeekAsync(0)">This week</button>
+                <button type="button" @onclick="() => ChangeWeekAsync(7)">Next week</button>
+            </div>
+        </div>
+
+        @if (weekErrors.Count > 0)
+        {
+            <ul class="error-list" role="alert">
+                @foreach (var error in weekErrors)
+                {
+                    <li>@error</li>
+                }
+            </ul>
+        }
+
+        @if (Gate.IsUnlocked)
+        {
+            <div class="toolbar">
+                <button type="button" class="primary" @onclick="SaveWeekAsync" disabled="@(!weekDirty)">Save week</button>
+                <button type="button" @onclick="ResetWeekAsync" disabled="@(!weekDirty)">Undo changes</button>
+                <button type="button" @onclick="CopyPreviousWeekAsync">Copy previous week</button>
+                @if (weekDirty)
+                {
+                    <span class="muted">You have unsaved changes. Changing the week discards them.</span>
+                }
+            </div>
+        }
+
+        <div class="table-wrap">
+            <table class="week-grid">
+                <caption class="visually-hidden">Crew assignments for the week</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Employee</th>
+                        @foreach (var day in days)
+                        {
+                            <th scope="col">@day.ToString("ddd MMM d", CultureInfo.InvariantCulture)</th>
+                        }
+                    </tr>
+                    <tr class="totals">
+                        <th scope="row">Crew totals</th>
+                        @foreach (var day in days)
+                        {
+                            <td>
+                                @foreach (var crew in crews)
+                                {
+                                    var count = CountFor(day, crew.Id);
+                                    <div class="@(count > crew.Size ? "over" : null)">
+                                        <span class="swatch swatch-@crew.Color" aria-hidden="true"></span>
+                                        @crew.Name: @count of @crew.Size @(count > crew.Size ? "(over)" : "")
+                                    </div>
+                                }
+                            </td>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var employee in rows)
+                    {
+                        <tr>
+                            <th scope="row">
+                                @employee.FullName
+                                <div class="muted small">@employee.JobTitle @(employee.Active ? "" : "(inactive)")</div>
+                            </th>
+                            @foreach (var day in days)
+                            {
+                                var current = CrewOf(day, employee.EmployeeId);
+                                var available = IsAvailable(employee, day);
+                                var label = CellLabel(employee, day);
+                                <td class="@(available ? null : "off")">
+                                    @if (Gate.IsUnlocked)
+                                    {
+                                        <select value="@(current?.ToString() ?? "")"
+                                                @onchange="e => SetCell(day, employee.EmployeeId, e.Value?.ToString())"
+                                                aria-label="@label">
+                                            <option value="">@(available ? "No crew" : "Not available")</option>
+                                            @foreach (var crew in crews)
+                                            {
+                                                <option value="@crew.Id">@crew.Name</option>
+                                            }
+                                        </select>
+                                    }
+                                    else if (current is int crewId && CrewById(crewId) is { } assigned)
+                                    {
+                                        <span class="swatch swatch-@assigned.Color" aria-hidden="true"></span>
+                                        @assigned.Name
+                                    }
+                                    else
+                                    {
+                                        <span class="muted">@(available ? "—" : "Not available")</span>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    private IReadOnlyList<CrewInfo>? crews;
+    private IReadOnlyList<Employee>? employees;
+    private List<Employee> rows = [];
+
+    private DateOnly weekStart;
+    private DateOnly[] days = [];
+
+    // Unsaved week: (day, employee id) -> crew id. A missing key means "no crew".
+    private Dictionary<(DateOnly Day, int EmployeeId), int> pending = new();
+    private bool weekDirty;
+    private List<string> weekErrors = [];
+
+    private CrewForm? crewForm;
+    private int? editingCrewId;
+    private int? confirmDeleteId;
+    private List<string> crewErrors = [];
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Demo mode only. In Private mode the page says so and never touches the new tables.
+        if (Options.Value.Mode != AppMode.Demo)
+            return;
+
+        weekStart = WeekRules.MondayOf(DateOnly.FromDateTime(Clock.GetLocalNow().DateTime));
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        crews = await Repository.GetAllAsync();
+        employees = await EmployeeRepository.GetAllAsync();
+        await LoadWeekAsync();
+    }
+
+    private async Task LoadWeekAsync()
+    {
+        days = Enumerable.Range(0, 7).Select(weekStart.AddDays).ToArray();
+        var saved = await Repository.GetWeekAsync(weekStart);
+
+        pending = new();
+        foreach (var entry in saved)
+            pending[(entry.Date, entry.EmployeeId)] = entry.CrewId;
+
+        weekDirty = false;
+        weekErrors = [];
+
+        // Active employees, plus anyone who already has a crew this week.
+        var assigned = saved.Select(a => a.EmployeeId).ToHashSet();
+        rows = employees!.Where(e => e.Active || assigned.Contains(e.EmployeeId)).ToList();
+    }
+
+    private CrewInfo? CrewById(int id) => crews!.FirstOrDefault(c => c.Id == id);
+
+    private string HeirName(int crewId) => crews!.Where(c => c.Id != crewId).Select(c => c.Name).FirstOrDefault() ?? "another crew";
+
+    private static string ColorLabel(string key) => CrewColors.All.FirstOrDefault(c => c.Key == key)?.Label ?? key;
+
+    private int? CrewOf(DateOnly day, int employeeId) =>
+        pending.TryGetValue((day, employeeId), out var crewId) ? crewId : null;
+
+    private int CountFor(DateOnly day, int crewId) => pending.Count(p => p.Key.Day == day && p.Value == crewId);
+
+    private static string CellLabel(Employee employee, DateOnly day) =>
+        employee.FullName + " on " + day.ToString("dddd MMM d", CultureInfo.InvariantCulture);
+
+    private static bool IsAvailable(Employee employee, DateOnly day) =>
+        employee.Availability.Any(a => a.Day == day.DayOfWeek);
+
+    private void SetCell(DateOnly day, int employeeId, string? value)
+    {
+        if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var crewId))
+            pending[(day, employeeId)] = crewId;
+        else
+            pending.Remove((day, employeeId));
+
+        weekDirty = true;
+        message = null;
+    }
+
+    private async Task ChangeWeekAsync(int offsetDays)
+    {
+        weekStart = offsetDays == 0
+            ? WeekRules.MondayOf(DateOnly.FromDateTime(Clock.GetLocalNow().DateTime))
+            : weekStart.AddDays(offsetDays);
+        message = null;
+        await LoadWeekAsync();
+    }
+
+    private async Task ResetWeekAsync()
+    {
+        message = null;
+        await LoadWeekAsync();
+    }
+
+    private async Task CopyPreviousWeekAsync()
+    {
+        if (!Gate.IsUnlocked)
+            return;
+
+        var previous = await Repository.GetWeekAsync(weekStart.AddDays(-7));
+        pending = new();
+        foreach (var entry in previous)
+            pending[(entry.Date.AddDays(7), entry.EmployeeId)] = entry.CrewId;
+
+        var assigned = pending.Keys.Select(k => k.EmployeeId).ToHashSet();
+        rows = employees!.Where(e => e.Active || assigned.Contains(e.EmployeeId)).ToList();
+        weekDirty = true;
+        message = previous.Count == 0 ? "The previous week has no assignments to copy." : "Copied. Review it, then click Save week.";
+    }
+
+    private async Task SaveWeekAsync()
+    {
+        if (!RequireUnlocked())
+            return;
+
+        var entries = pending.Select(p => new AssignmentEntry(p.Key.Day, p.Key.EmployeeId, p.Value)).ToList();
+        var result = WeekRules.Validate(
+            weekStart,
+            entries,
+            employees!.Select(e => e.EmployeeId).ToHashSet(),
+            crews!.Select(c => c.Id).ToHashSet());
+
+        if (!result.IsValid)
+        {
+            weekErrors = result.Errors.ToList();
+            return;
+        }
+
+        var saved = await Repository.SaveWeekAsync(weekStart, result.Entries!);
+        message = saved ? "Saved the week." : "The week could not be saved.";
+        await LoadWeekAsync();
+    }
+
+    private void OnLockChanged()
+    {
+        crewForm = null;
+        editingCrewId = null;
+        confirmDeleteId = null;
+        crewErrors = [];
+        message = null;
+    }
+
+    // The unlock runs out after a while. Server-side actions check again right before anything is saved.
+    private bool RequireUnlocked()
+    {
+        if (Gate.IsUnlocked)
+            return true;
+
+        OnLockChanged();
+        message = "Editing was locked again. Click Edit and enter the passphrase to continue.";
+        return false;
+    }
+
+    private void BeginAdd()
+    {
+        if (crews!.Count >= CrewRules.MaxCrews)
+        {
+            message = $"There are already {CrewRules.MaxCrews} crews.";
+            return;
+        }
+
+        editingCrewId = null;
+        crewForm = new CrewForm();
+        crewErrors = [];
+        message = null;
+    }
+
+    private void BeginEdit(CrewInfo crew)
+    {
+        editingCrewId = crew.Id;
+        crewForm = new CrewForm
+        {
+            Name = crew.Name,
+            Size = crew.Size.ToString(CultureInfo.InvariantCulture),
+            Color = crew.Color,
+            Notes = crew.Notes ?? ""
+        };
+        crewErrors = [];
+        message = null;
+    }
+
+    private void CancelCrewEdit()
+    {
+        crewForm = null;
+        editingCrewId = null;
+        crewErrors = [];
+    }
+
+    private async Task SaveCrewAsync()
+    {
+        if (crewForm is null || !RequireUnlocked())
+            return;
+
+        var otherNames = crews!.Where(c => c.Id != editingCrewId).Select(c => c.Name).ToList();
+        var result = CrewRules.Validate(crewForm, otherNames);
+        if (!result.IsValid)
+        {
+            crewErrors = result.Errors.ToList();
+            return;
+        }
+
+        if (editingCrewId is int id)
+        {
+            message = await Repository.UpdateAsync(id, result.Update!) ? $"Saved {result.Update!.Name}." : "That crew could not be saved.";
+        }
+        else
+        {
+            var newId = await Repository.AddAsync(result.Update!);
+            message = newId is null ? $"There are already {CrewRules.MaxCrews} crews." : $"Added {result.Update!.Name}.";
+        }
+
+        crewForm = null;
+        editingCrewId = null;
+        crewErrors = [];
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(int crewId)
+    {
+        confirmDeleteId = null;
+        if (!RequireUnlocked())
+            return;
+
+        var outcome = await Repository.DeleteAsync(crewId);
+        message = outcome switch
+        {
+            CrewDeleteResult.Deleted => "Crew deleted.",
+            CrewDeleteResult.LastCrew => "The last crew cannot be deleted.",
+            _ => "That crew no longer exists."
+        };
+
+        await LoadAsync();
+    }
+}

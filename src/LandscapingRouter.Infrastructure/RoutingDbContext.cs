@@ -10,6 +10,8 @@ public class RoutingDbContext(DbContextOptions<RoutingDbContext> options) : DbCo
     public DbSet<Visit> Visits => Set<Visit>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<EmployeeAvailability> EmployeeAvailabilities => Set<EmployeeAvailability>();
+    public DbSet<CrewProfile> CrewProfiles => Set<CrewProfile>();
+    public DbSet<CrewAssignment> CrewAssignments => Set<CrewAssignment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,6 +44,22 @@ public class RoutingDbContext(DbContextOptions<RoutingDbContext> options) : DbCo
         });
 
         modelBuilder.Entity<EmployeeAvailability>(e => e.HasIndex(a => new { a.EmployeeId, a.Day }));
+
+        modelBuilder.Entity<CrewProfile>(e =>
+        {
+            e.HasKey(p => p.CrewId);
+            e.Property(p => p.Color).IsRequired().HasMaxLength(20);
+            e.Property(p => p.Notes).HasMaxLength(200);
+            e.HasOne<Crew>().WithOne().HasForeignKey<CrewProfile>(p => p.CrewId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CrewAssignment>(e =>
+        {
+            e.HasOne<Employee>().WithMany().HasForeignKey(a => a.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Crew>().WithMany().HasForeignKey(a => a.CrewId).OnDelete(DeleteBehavior.Cascade);
+            // One crew per person per day, enforced by the database as well as by the rules.
+            e.HasIndex(a => new { a.Date, a.EmployeeId }).IsUnique();
+        });
 
         modelBuilder.Entity<Visit>(e =>
         {

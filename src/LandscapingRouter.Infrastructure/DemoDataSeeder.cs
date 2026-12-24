@@ -56,16 +56,27 @@ public sealed class DemoDataSeeder(
         var monday = StartOfWeek(DateOnly.FromDateTime(clock.GetLocalNow().DateTime));
         var customers = BuildCustomers(monday);
         var crew = new Crew { Name = "Crew 1", Size = 2 };
+        var crew2 = new Crew { Name = "Crew 2", Size = 3 };
+        var crew3 = new Crew { Name = "Crew 3", Size = 3 };
 
         db.Customers.AddRange(customers);
-        db.Crews.Add(crew);
+        db.Crews.AddRange(crew, crew2, crew3);
         await db.SaveChangesAsync(ct); // saves first, so the database assigns the ids the visits need
 
         for (var week = 0; week < 4; week++)
             db.Visits.AddRange(planner.PlanWeek(monday.AddDays(7 * week), customers, crew, depot));
 
-        db.Employees.AddRange(BuildEmployees(crew.Id));
+        var employees = BuildEmployees(crew.Id);
+        db.Employees.AddRange(employees);
+        db.CrewProfiles.AddRange(
+            new CrewProfile { CrewId = crew.Id, Color = "green", Notes = "Residential mowing and edging (sample)" },
+            new CrewProfile { CrewId = crew2.Id, Color = "blue", Notes = "Commercial properties (sample)" },
+            new CrewProfile { CrewId = crew3.Id, Color = "orange", Notes = "Irrigation and seasonal work (sample)" });
 
+        await db.SaveChangesAsync(ct);
+
+        // The employees now have ids, so this and next week's crews can be filled in.
+        db.CrewAssignments.AddRange(BuildAssignments(monday, [crew, crew2, crew3], employees));
         await db.SaveChangesAsync(ct);
     }
 
@@ -126,6 +137,33 @@ public sealed class DemoDataSeeder(
         }
 
         return employees;
+    }
+
+    // For this week and next, Monday to Saturday: each day's active, available employees fill the crews in turn up to
+    // each crew's size. People whose usual crew is Crew 1 go first, so Crew 1 keeps its own people.
+    private static List<CrewAssignment> BuildAssignments(DateOnly monday, IReadOnlyList<Crew> crews, IReadOnlyList<Employee> employees)
+    {
+        var result = new List<CrewAssignment>();
+        for (var week = 0; week < 2; week++)
+        {
+            for (var offset = 0; offset < 6; offset++)
+            {
+                var day = monday.AddDays(7 * week + offset);
+                var available = employees
+                    .Where(e => e.Active && e.Availability.Any(a => a.Day == day.DayOfWeek))
+                    .OrderBy(e => e.CrewId == crews[0].Id ? 0 : 1).ThenBy(e => e.EmployeeId)
+                    .ToList();
+
+                var next = 0;
+                foreach (var crew in crews)
+                {
+                    for (var seat = 0; seat < crew.Size && next < available.Count; seat++, next++)
+                        result.Add(new CrewAssignment { Date = day, EmployeeId = available[next].EmployeeId, CrewId = crew.Id });
+                }
+            }
+        }
+
+        return result;
     }
 
     // Four typical weekly patterns, handed out in turn.
