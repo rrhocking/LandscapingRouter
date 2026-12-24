@@ -1,6 +1,7 @@
 using LandscapingRouter.Application;
 using LandscapingRouter.Infrastructure;
 using LandscapingRouter.Web.Components;
+using Microsoft.Extensions.Options;
 
 
 //CreateBuilder part of ASP.NET Core
@@ -19,6 +20,21 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 // Edits to a stop's time and notes on the Day plan page. One per browser session, never saved to the database.
 builder.Services.AddScoped<VisitEdits>();
+
+// Editing on the Employees page is behind a passphrase. Security note: the passphrase and the contact message are
+// read from configuration (the Azure application settings Employees__EditPassphrase and Employees__ContactMessage)
+// and are never written in the code. With no passphrase set, editing stays locked for everyone.
+builder.Services.Configure<EmployeeOptions>(builder.Configuration.GetSection("Employees"));
+builder.Services.AddSingleton<GlobalEditAttempts>();
+builder.Services.AddScoped(sp =>
+{
+    var clock = sp.GetRequiredService<TimeProvider>();
+    var passphrase = sp.GetRequiredService<IOptions<EmployeeOptions>>().Value.EditPassphrase;
+
+    // Five wrong tries in one browser session are free, then each further one doubles the wait (30 seconds up to 10 minutes).
+    var session = new AttemptLimiter(clock, freeAttempts: 5, baseDelay: TimeSpan.FromSeconds(30), maxDelay: TimeSpan.FromMinutes(10));
+    return new EditGate(passphrase, clock, session, sp.GetRequiredService<GlobalEditAttempts>().Limiter);
+});
 
 // A simple "is the app running?" check for the deployment pipeline to call after each release.
 builder.Services.AddHealthChecks();

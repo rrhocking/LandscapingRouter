@@ -64,7 +64,88 @@ public sealed class DemoDataSeeder(
         for (var week = 0; week < 4; week++)
             db.Visits.AddRange(planner.PlanWeek(monday.AddDays(7 * week), customers, crew, depot));
 
+        db.Employees.AddRange(BuildEmployees(crew.Id));
+
         await db.SaveChangesAsync(ct);
+    }
+
+    // The 15 made-up employees. Names are puns, phone numbers are in the 555-01xx range that is reserved for fiction,
+    // and emails are at example.com, which is reserved for examples, so none of it can belong to a real person.
+    // There is no pay or other money information, on purpose.
+    private sealed record SampleEmployee(string First, string Last, string Title, string? Note, bool Active = true);
+
+    private static readonly SampleEmployee[] SampleEmployees =
+    [
+        new("Moe", "Lawns", JobTitles.CrewLead, "Runs the morning crew (sample)"),
+        new("Terry", "Firma", JobTitles.CrewLead, "Pesticide applicator license (sample)"),
+        new("Lynn", "Mower", JobTitles.MowerOperator, "Drives the zero-turn (sample)"),
+        new("Chip", "Mulch", JobTitles.MowerOperator, null),
+        new("Cliff", "Edger", JobTitles.MowerOperator, "Best edging in the county (sample)"),
+        new("Barry", "Dirtman", JobTitles.MowerOperator, null),
+        new("Reed", "Weeders", JobTitles.Laborer, null),
+        new("Forrest", "Greene", JobTitles.Laborer, "Tree trimming certified (sample)"),
+        new("Sandy", "Gravel", JobTitles.Laborer, "Seasonal, returns in spring (sample)", Active: false),
+        new("Basil", "Rake", JobTitles.Laborer, "Moved away (sample)", Active: false),
+        new("Daisy", "Chainsaw", JobTitles.Laborer, null),
+        new("Rose", "Bush", JobTitles.IrrigationTech, "Sprinkler repair specialist (sample)"),
+        new("Ivy", "Greenthumb", JobTitles.IrrigationTech, null),
+        new("Willow", "Trimmer", JobTitles.IrrigationTech, null),
+        new("Heather", "Hedges", JobTitles.IrrigationTech, "Drip line installs (sample)")
+    ];
+
+    // Fixed dates, so the demo is the same every time.
+    private static readonly DateOnly[] HireDates =
+    [
+        new(2016, 3, 7), new(2018, 5, 14), new(2019, 3, 4), new(2021, 6, 21), new(2022, 4, 11),
+        new(2023, 8, 2), new(2020, 2, 17), new(2017, 9, 25), new(2024, 3, 18), new(2019, 10, 7),
+        new(2025, 4, 7), new(2018, 7, 9), new(2022, 9, 12), new(2024, 5, 20), new(2021, 2, 8)
+    ];
+
+    private static List<Employee> BuildEmployees(int crewId)
+    {
+        var employees = new List<Employee>();
+        for (var i = 0; i < SampleEmployees.Length; i++)
+        {
+            var sample = SampleEmployees[i];
+            var number = i + 1;
+
+            employees.Add(new Employee
+            {
+                FirstName = sample.First,
+                LastName = sample.Last,
+                JobTitle = sample.Title,
+                Phone = $"404-555-01{number:00}",
+                Email = $"{sample.First}.{sample.Last}@example.com".ToLowerInvariant(),
+                HireDate = HireDates[i],
+                Active = sample.Active,
+                Notes = sample.Note,
+                // Crew 1 has two people, matching its size. Everyone else is not on a crew yet.
+                CrewId = i is 0 or 2 ? crewId : null,
+                Availability = AvailabilityFor(i)
+            });
+        }
+
+        return employees;
+    }
+
+    // Four typical weekly patterns, handed out in turn.
+    private static List<EmployeeAvailability> AvailabilityFor(int index)
+    {
+        static EmployeeAvailability Window(DayOfWeek day, int startHour, int startMinute, int endHour, int endMinute) =>
+            new() { Day = day, Start = new TimeOnly(startHour, startMinute), End = new TimeOnly(endHour, endMinute) };
+
+        DayOfWeek[] weekdays = [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday];
+
+        return (index % 4) switch
+        {
+            0 => weekdays.Select(d => Window(d, 7, 0, 15, 30)).ToList(),                                   // Mon-Fri days
+            1 => weekdays.Take(4).Select(d => Window(d, 7, 0, 15, 30))                                      // Mon-Thu plus a Saturday morning
+                    .Append(Window(DayOfWeek.Saturday, 8, 0, 12, 0)).ToList(),
+            2 => new[] { DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday }
+                    .Select(d => Window(d, 8, 0, 16, 0)).ToList(),                                          // Tue-Sat
+            _ => new[] { DayOfWeek.Monday, DayOfWeek.Wednesday, DayOfWeek.Friday }
+                    .Select(d => Window(d, 7, 0, 15, 0)).ToList()                                           // Mon, Wed, Fri
+        };
     }
 
     public static DateOnly StartOfWeek(DateOnly date)

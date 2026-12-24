@@ -15,6 +15,20 @@ public interface IVisitRepository
     Task<IReadOnlyList<Visit>> GetForDateAsync(DateOnly date, CancellationToken ct = default);
 }
 
+public interface IEmployeeRepository
+{
+    /// <summary>Every employee with their crew and availability, in name order.</summary>
+    Task<IReadOnlyList<Employee>> GetAllAsync(CancellationToken ct = default);
+
+    Task<IReadOnlyList<Crew>> GetCrewsAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Saves already-validated values over an existing employee, replacing their availability windows. Returns false
+    /// when there is no such employee (or crew). Employees cannot be added or deleted here.
+    /// </summary>
+    Task<bool> UpdateAsync(int employeeId, EmployeeUpdate update, CancellationToken ct = default);
+}
+
 public interface IRouteSolver
 {
     /// <summary>Returns the stops in the order they should be visited, starting from <paramref name="start"/>.</summary>

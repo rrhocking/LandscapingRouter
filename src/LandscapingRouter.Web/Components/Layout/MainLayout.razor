@@ -13,6 +13,10 @@
     <nav aria-label="Main">
         <NavLink href="" Match="NavLinkMatch.All">Day plan</NavLink>
         <NavLink href="customers">Customers</NavLink>
+        @if (AppOptionsAccessor.Value.Mode == AppMode.Demo)
+        {
+            <NavLink href="employees">Employees</NavLink>
+        }
         <NavLink href="about">About</NavLink>
     </nav>
 </header>
