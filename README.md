@@ -98,6 +98,11 @@ and shows road distance and drive time.
   or deleted. Deleting a crew moves its planned visits to the oldest remaining crew, clears it as people's usual crew and
   removes its day assignments; the last crew cannot be deleted. Edits are saved to the demo database, which is
   re-seeded on every start. The Employees tab's crew is each person's usual crew; the Crews tab sets who really works where.
+  Editing a crew opens its form in a row right under that crew. Each day's dropdown offers **Available**, **Not scheduled**
+  and the crew names. With no crew chosen, a day shows **Available** when it is one of the person's regular days and
+  **Not scheduled** when it is not. Choosing Available or Not scheduled by hand only lasts until the week is saved or
+  reloaded; it is never stored. Inactive employees do not appear and cannot be put on a crew (the server refuses it too),
+  and making someone inactive on the Employees tab clears their saved crew days.
 - **Customers:** searchable list with frequency badges.
 - **About:** a short explanation for visitors of the public demo.
 - **/health:** answers `200 Healthy` when the app is running. Deployment checks call it after each release. It shows nothing else.

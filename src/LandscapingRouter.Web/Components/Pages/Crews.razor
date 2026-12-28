@@ -54,7 +54,7 @@ else
                 <tbody>
                     @foreach (var crew in crews)
                     {
-                        <tr>
+                        <tr class="@(editingCrewId == crew.Id ? "editing" : null)">
                             <td><span class="swatch swatch-@crew.Color" aria-hidden="true"></span> <strong>@crew.Name</strong> <span class="muted small">(@ColorLabel(crew.Color))</span></td>
                             <td>@crew.Size</td>
                             <td>@crew.Notes</td>
@@ -75,53 +75,23 @@ else
                                 </td>
                             }
                         </tr>
+                        if (editingCrewId == crew.Id && crewForm is not null && Gate.IsUnlocked)
+                        {
+                            <tr class="editor-row">
+                                <td colspan="4">@CrewEditor(crew.Name)</td>
+                            </tr>
+                        }
+                    }
+                    @if (editingCrewId is null && crewForm is not null && Gate.IsUnlocked)
+                    {
+                        <tr class="editor-row">
+                            <td colspan="4">@CrewEditor("a new crew")</td>
+                        </tr>
                     }
                 </tbody>
             </table>
         </div>
     </section>
-
-    @if (crewForm is not null && Gate.IsUnlocked)
-    {
-        <section class="card edit-panel" aria-labelledby="crew-edit-title">
-            <h2 id="crew-edit-title">@(editingCrewId is null ? "Add a crew" : "Edit crew")</h2>
-
-            @if (crewErrors.Count > 0)
-            {
-                <ul class="error-list" role="alert">
-                    @foreach (var error in crewErrors)
-                    {
-                        <li>@error</li>
-                    }
-                </ul>
-            }
-
-            <div class="field-grid">
-                <label>Name
-                    <input type="text" maxlength="@CrewRules.MaxNameLength" @bind="crewForm.Name" />
-                </label>
-                <label>Size (people)
-                    <input type="text" inputmode="numeric" maxlength="2" @bind="crewForm.Size" />
-                </label>
-                <label>Color
-                    <select @bind="crewForm.Color">
-                        @foreach (var color in CrewColors.All)
-                        {
-                            <option value="@color.Key">@color.Label</option>
-                        }
-                    </select>
-                </label>
-                <label class="wide">Notes
-                    <input type="text" maxlength="@CrewRules.MaxNotesLength" @bind="crewForm.Notes" />
-                </label>
-            </div>
-
-            <div class="toolbar">
-                <button type="button" class="primary" @onclick="SaveCrewAsync">Save crew</button>
-                <button type="button" @onclick="CancelCrewEdit">Cancel</button>
-            </div>
-        </section>
-    }
 
     <section class="card" aria-labelledby="week-title">
         <div class="card-head">
@@ -195,15 +165,16 @@ else
                             @foreach (var day in days)
                             {
                                 var current = CrewOf(day, employee.EmployeeId);
-                                var available = IsAvailable(employee, day);
+                                var state = StateOf(employee, day);
                                 var label = CellLabel(employee, day);
-                                <td class="@(available ? null : "off")">
+                                <td class="@(state == CellState.NotScheduled ? "off" : null)">
                                     @if (Gate.IsUnlocked)
                                     {
-                                        <select value="@(current?.ToString() ?? "")"
+                                        <select value="@CellValue(state, current)"
                                                 @onchange="e => SetCell(day, employee.EmployeeId, e.Value?.ToString())"
                                                 aria-label="@label">
-                                            <option value="">@(available ? "No crew" : "Not available")</option>
+                                            <option value="available">Available</option>
+                                            <option value="off">Not scheduled</option>
                                             @foreach (var crew in crews)
                                             {
                                                 <option value="@crew.Id">@crew.Name</option>
@@ -217,7 +188,7 @@ else
                                     }
                                     else
                                     {
-                                        <span class="muted">@(available ? "—" : "Not available")</span>
+                                        <span class="muted">@(state == CellState.Available ? "Available" : "Not scheduled")</span>
                                     }
                                 </td>
                             }
@@ -234,6 +205,12 @@ else
     private IReadOnlyList<Employee>? employees;
     private List<Employee> rows = [];
 
+    private enum CellState { Crew, Available, NotScheduled }
+
+    // Picks of "Available" or "Not scheduled" that differ from the default for that day. They only last until the week
+    // is saved or reloaded: they are not stored, because a day with no crew goes back to its default.
+    private Dictionary<(DateOnly Day, int EmployeeId), bool> manualState = new();
+
     private DateOnly weekStart;
     private DateOnly[] days = [];
 
@@ -243,6 +220,7 @@ else
     private List<string> weekErrors = [];
 
     private CrewForm? crewForm;
+    private CrewForm Form => crewForm!;
     private int? editingCrewId;
     private int? confirmDeleteId;
     private List<string> crewErrors = [];
@@ -271,15 +249,15 @@ else
         var saved = await Repository.GetWeekAsync(weekStart);
 
         pending = new();
+        manualState = new();
         foreach (var entry in saved)
             pending[(entry.Date, entry.EmployeeId)] = entry.CrewId;
 
         weekDirty = false;
         weekErrors = [];
 
-        // Active employees, plus anyone who already has a crew this week.
-        var assigned = saved.Select(a => a.EmployeeId).ToHashSet();
-        rows = employees!.Where(e => e.Active || assigned.Contains(e.EmployeeId)).ToList();
+        // Inactive employees are not shown, and cannot be put on a crew.
+        rows = employees!.Where(e => e.Active).ToList();
     }
 
     private CrewInfo? CrewById(int id) => crews!.FirstOrDefault(c => c.Id == id);
@@ -299,12 +277,38 @@ else
     private static bool IsAvailable(Employee employee, DateOnly day) =>
         employee.Availability.Any(a => a.Day == day.DayOfWeek);
 
+    // No crew: "Available" when the date is one of the person's regular days, otherwise "Not scheduled".
+    private CellState StateOf(Employee employee, DateOnly day)
+    {
+        if (CrewOf(day, employee.EmployeeId) is not null)
+            return CellState.Crew;
+
+        var available = manualState.TryGetValue((day, employee.EmployeeId), out var chosen)
+            ? chosen
+            : IsAvailable(employee, day);
+        return available ? CellState.Available : CellState.NotScheduled;
+    }
+
+    private static string CellValue(CellState state, int? crewId) => state switch
+    {
+        CellState.Crew => crewId!.Value.ToString(CultureInfo.InvariantCulture),
+        CellState.Available => "available",
+        _ => "off"
+    };
+
     private void SetCell(DateOnly day, int employeeId, string? value)
     {
+        var key = (day, employeeId);
         if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var crewId))
-            pending[(day, employeeId)] = crewId;
+        {
+            pending[key] = crewId;
+            manualState.Remove(key);
+        }
         else
-            pending.Remove((day, employeeId));
+        {
+            pending.Remove(key);
+            manualState[key] = value == "available";
+        }
 
         weekDirty = true;
         message = null;
@@ -335,8 +339,7 @@ else
         foreach (var entry in previous)
             pending[(entry.Date.AddDays(7), entry.EmployeeId)] = entry.CrewId;
 
-        var assigned = pending.Keys.Select(k => k.EmployeeId).ToHashSet();
-        rows = employees!.Where(e => e.Active || assigned.Contains(e.EmployeeId)).ToList();
+        manualState = new();
         weekDirty = true;
         message = previous.Count == 0 ? "The previous week has no assignments to copy." : "Copied. Review it, then click Save week.";
     }
@@ -350,7 +353,7 @@ else
         var result = WeekRules.Validate(
             weekStart,
             entries,
-            employees!.Select(e => e.EmployeeId).ToHashSet(),
+            employees!.Where(e => e.Active).Select(e => e.EmployeeId).ToHashSet(),
             crews!.Select(c => c.Id).ToHashSet());
 
         if (!result.IsValid)
@@ -464,4 +467,45 @@ else
 
         await LoadAsync();
     }
+
+    // The crew form, shown in a row right under the crew being edited (or under the list when adding).
+    private RenderFragment CrewEditor(string crewName) =>
+        @<div class="edit-panel">
+            <h3>@(editingCrewId is null ? "Add a crew" : $"Edit {crewName}")</h3>
+
+            @if (crewErrors.Count > 0)
+            {
+                <ul class="error-list" role="alert">
+                    @foreach (var error in crewErrors)
+                    {
+                        <li>@error</li>
+                    }
+                </ul>
+            }
+
+            <div class="field-grid">
+                <label>Name
+                    <input type="text" maxlength="@CrewRules.MaxNameLength" @bind="Form.Name" />
+                </label>
+                <label>Size (people)
+                    <input type="text" inputmode="numeric" maxlength="2" @bind="Form.Size" />
+                </label>
+                <label>Color
+                    <select @bind="Form.Color">
+                        @foreach (var color in CrewColors.All)
+                        {
+                            <option value="@color.Key">@color.Label</option>
+                        }
+                    </select>
+                </label>
+                <label class="wide">Notes
+                    <input type="text" maxlength="@CrewRules.MaxNotesLength" @bind="Form.Notes" />
+                </label>
+            </div>
+
+            <div class="toolbar">
+                <button type="button" class="primary" @onclick="SaveCrewAsync">Save crew</button>
+                <button type="button" @onclick="CancelCrewEdit">Cancel</button>
+            </div>
+        </div>;
 }

@@ -209,3 +209,6 @@ tbody tr:hover { background: var(--green-50); }
 .week-grid td.off { background: rgba(0, 0, 0, .04); }
 .week-grid .totals td { font-size: .85rem; }
 .week-grid .over { color: #9b1c1c; font-weight: 600; }
+.editor-row td { background: rgba(0, 0, 0, .03); }
+tr.editing td { border-bottom: none; }
+.editor-row .edit-panel h3 { margin: 0 0 .75rem; }

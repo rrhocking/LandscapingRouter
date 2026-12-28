@@ -35,6 +35,7 @@ public sealed class EfEmployeeRepository(IDbContextFactory<RoutingDbContext> fac
     public async Task<bool> UpdateAsync(int employeeId, EmployeeUpdate update, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         var employee = await db.Employees.Include(e => e.Availability)
             .SingleOrDefaultAsync(e => e.EmployeeId == employeeId, ct);
@@ -68,6 +69,13 @@ public sealed class EfEmployeeRepository(IDbContextFactory<RoutingDbContext> fac
         }
 
         await db.SaveChangesAsync(ct);
+
+        // Someone who is no longer active drops off every crew's schedule. Their saved crew days are cleared, not
+        // hidden, so making them active again later starts them with a clean schedule.
+        if (!update.Active)
+            await db.CrewAssignments.Where(a => a.EmployeeId == employeeId).ExecuteDeleteAsync(ct);
+
+        await transaction.CommitAsync(ct);
         return true;
     }
 }

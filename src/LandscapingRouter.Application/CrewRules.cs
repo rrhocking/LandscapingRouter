@@ -123,7 +123,7 @@ public static class WeekRules
             errors.Add("Every assignment must be on a day in the chosen week.");
 
         if (entries.Any(e => !employeeIds.Contains(e.EmployeeId)))
-            errors.Add("An assignment names an employee who does not exist.");
+            errors.Add("An assignment names an employee who does not exist or is not active.");
 
         if (entries.Any(e => !crewIds.Contains(e.CrewId)))
             errors.Add("An assignment names a crew that does not exist.");
