@@ -371,6 +371,61 @@ public sealed class CrewStorageTests : IDisposable
     }
 
     [Fact]
+    public async Task Only_active_employees_can_be_put_on_a_crew()
+    {
+        await using var sp = await BuildDemoAsync();
+        var repo = sp.GetRequiredService<ICrewRepository>();
+        var inactive = (await sp.GetRequiredService<IEmployeeRepository>().GetAllAsync()).First(e => !e.Active);
+        var crewId = (await repo.GetAllAsync())[0].Id;
+        var before = await repo.GetWeekAsync(SeededMonday);
+
+        Assert.False(await repo.SaveWeekAsync(SeededMonday, [new AssignmentEntry(SeededMonday, inactive.EmployeeId, crewId)]));
+
+        Assert.Equal(before.ToArray(), (await repo.GetWeekAsync(SeededMonday)).ToArray());
+    }
+
+    [Fact]
+    public async Task Making_an_employee_inactive_clears_their_crew_days()
+    {
+        await using var sp = await BuildDemoAsync();
+        var crewRepo = sp.GetRequiredService<ICrewRepository>();
+        var employeeRepo = sp.GetRequiredService<IEmployeeRepository>();
+
+        var assigned = (await crewRepo.GetWeekAsync(SeededMonday)).Select(a => a.EmployeeId).Distinct().ToList();
+        var target = (await employeeRepo.GetAllAsync()).First(e => assigned.Contains(e.EmployeeId));
+        var other = assigned.First(id => id != target.EmployeeId);
+        var othersBefore = (await crewRepo.GetWeekAsync(SeededMonday)).Count(a => a.EmployeeId == other);
+
+        var update = new EmployeeUpdate(
+            target.FirstName, target.LastName, target.JobTitle, target.Phone, target.Email, target.HireDate,
+            Active: false, target.Notes, target.CrewId,
+            target.Availability.Select(a => new AvailabilityWindow(a.Day, a.Start, a.End)).ToList());
+        Assert.True(await employeeRepo.UpdateAsync(target.EmployeeId, update));
+
+        foreach (var weekStart in new[] { SeededMonday, SeededMonday.AddDays(7) })
+            Assert.DoesNotContain(await crewRepo.GetWeekAsync(weekStart), a => a.EmployeeId == target.EmployeeId);
+        Assert.Equal(othersBefore, (await crewRepo.GetWeekAsync(SeededMonday)).Count(a => a.EmployeeId == other));
+    }
+
+    [Fact]
+    public async Task An_edit_that_keeps_an_employee_active_keeps_their_crew_days()
+    {
+        await using var sp = await BuildDemoAsync();
+        var crewRepo = sp.GetRequiredService<ICrewRepository>();
+        var employeeRepo = sp.GetRequiredService<IEmployeeRepository>();
+        var before = await crewRepo.GetWeekAsync(SeededMonday);
+        var target = (await employeeRepo.GetAllAsync()).First(e => before.Any(a => a.EmployeeId == e.EmployeeId));
+
+        var update = new EmployeeUpdate(
+            target.FirstName, target.LastName, target.JobTitle, target.Phone, target.Email, target.HireDate,
+            Active: true, "edited", target.CrewId,
+            target.Availability.Select(a => new AvailabilityWindow(a.Day, a.Start, a.End)).ToList());
+        Assert.True(await employeeRepo.UpdateAsync(target.EmployeeId, update));
+
+        Assert.Equal(before.ToArray(), (await crewRepo.GetWeekAsync(SeededMonday)).ToArray());
+    }
+
+    [Fact]
     public async Task An_empty_save_clears_the_week()
     {
         await using var sp = await BuildDemoAsync();

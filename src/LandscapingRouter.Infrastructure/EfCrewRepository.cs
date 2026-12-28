@@ -107,7 +107,8 @@ public sealed class EfCrewRepository(IDbContextFactory<RoutingDbContext> factory
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         // The database is the source of truth for who and what exists, so a made-up id is refused here too.
-        var employeeIds = (await db.Employees.Select(e => e.EmployeeId).ToListAsync(ct)).ToHashSet();
+        // Only active employees can be put on a crew.
+        var employeeIds = (await db.Employees.Where(e => e.Active).Select(e => e.EmployeeId).ToListAsync(ct)).ToHashSet();
         var crewIds = (await db.Crews.Select(c => c.Id).ToListAsync(ct)).ToHashSet();
 
         var checkedEntries = WeekRules.Validate(weekStart, entries, employeeIds, crewIds);
