@@ -27,13 +27,28 @@ public sealed class ServiceTimeTests
         }
     }
 
-    [Fact]
-    public void Demo_mode_ignores_the_customers_own_time()
+    [Theory]
+    [InlineData(40, 2026, 12, 10, 30)]   // the standard time becomes the winter time
+    [InlineData(40, 2026, 4, 10, 40)]
+    [InlineData(60, 2026, 12, 10, 45)]   // three-quarters of the customer's own time in winter
+    [InlineData(60, 2026, 4, 10, 60)]
+    [InlineData(5, 2027, 1, 15, 4)]      // 3.75 rounds to 4
+    [InlineData(50, 2026, 11, 1, 38)]    // 37.5 rounds away from zero
+    [InlineData(50, 2027, 2, 1, 50)]     // the first day after the winter run
+    public void Demo_mode_uses_the_customers_usual_time_with_the_winter_rule(int usual, int year, int month, int day, int expected)
     {
-        var customer = new Customer { ServiceMinutes = 55 };
+        var customer = new Customer { ServiceMinutes = usual };
 
-        Assert.Equal(30, ServiceTime.MinutesFor(customer, new DateOnly(2026, 12, 10), AppMode.Demo));
-        Assert.Equal(40, ServiceTime.MinutesFor(customer, new DateOnly(2026, 4, 10), AppMode.Demo));
+        Assert.Equal(expected, ServiceTime.MinutesFor(customer, new DateOnly(year, month, day), AppMode.Demo));
+    }
+
+    [Fact]
+    public void The_standard_demo_time_is_exactly_the_old_two_values()
+    {
+        var customer = new Customer { ServiceMinutes = ServiceTime.StandardMinutes };
+
+        Assert.Equal(ServiceTime.WinterMinutes, ServiceTime.MinutesFor(customer, new DateOnly(2026, 12, 10), AppMode.Demo));
+        Assert.Equal(ServiceTime.StandardMinutes, ServiceTime.MinutesFor(customer, new DateOnly(2026, 4, 10), AppMode.Demo));
     }
 
     [Fact]

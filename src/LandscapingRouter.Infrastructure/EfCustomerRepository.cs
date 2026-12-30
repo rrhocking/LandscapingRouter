@@ -17,4 +17,20 @@ public sealed class EfCustomerRepository(IDbContextFactory<RoutingDbContext> fac
             .OrderBy(c => c.Name)
             .ToListAsync(ct);
     }
+
+    public async Task<bool> UpdateAsync(int customerId, CustomerUpdate update, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == customerId && c.IsActive, ct);
+        if (customer is null)
+            return false;
+
+        customer.ServiceMinutes = update.ServiceMinutes;
+        customer.Frequency = update.Frequency;
+        customer.PreferredDay = update.PreferredDay;
+        customer.OneTimeDate = update.OneTimeDate;
+
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
 }

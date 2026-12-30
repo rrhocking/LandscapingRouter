@@ -1,14 +1,16 @@
 @page "/customers"
 @inject ICustomerRepository Repository
 @inject IOptions<AppOptions> Options
+@inject EditGate Gate
+@inject TimeProvider Clock
 
 <PageTitle>Customers | Landscaping Router</PageTitle>
 
 <h1>Customers</h1>
 
-@if (Options.Value.Mode == AppMode.Demo)
+@if (IsDemo)
 {
-    <p class="muted">The first 30 are real public places in Roswell, Alpharetta and Milton. The other 120 are made-up "Sample customer" entries in Marietta, Kennesaw, Vinings, Buckhead, Smyrna and Cartersville. The schedules and notes are made up. Every stop takes @ServiceTime.StandardMinutes minutes on site, or @ServiceTime.WinterMinutes minutes from November to January.</p>
+    <p class="muted">The first 30 are real public places in Roswell, Alpharetta and Milton. The other 120 are made-up "Sample customer" entries in Marietta, Kennesaw, Vinings, Buckhead, Smyrna and Cartersville. The schedules and notes are made up. Time is the usual time on site (@ServiceTime.StandardMinutes minutes to start with). From November to January a visit takes three-quarters of it, so @ServiceTime.StandardMinutes minutes becomes @ServiceTime.WinterMinutes.</p>
 }
 
 @if (customers is null)
@@ -21,9 +23,19 @@ else if (customers.Count == 0)
 }
 else
 {
+    @if (IsDemo)
+    {
+        <EditLockBar OnLockChanged="OnLockChanged">
+            @if (message is not null)
+            {
+                <span role="status" class="muted">@message</span>
+            }
+        </EditLockBar>
+    }
+
     <div class="toolbar">
         <label for="customer-search" class="visually-hidden">Search customers</label>
-        <input id="customer-search" type="search" placeholder="Search by name, address or type"
+        <input id="customer-search" type="search" placeholder="Search by name or address"
                @bind="search" @bind:event="oninput" />
         <span class="muted" aria-live="polite">Showing @Filtered.Count() of @customers.Count</span>
     </div>
@@ -34,34 +46,89 @@ else
                 <caption class="visually-hidden">Customer list</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Customer</th><th scope="col">Type</th><th scope="col">How often</th><th scope="col">Usual day</th>
-                        @if (ShowTime)
+                        <th scope="col">Customer</th>
+                        <th scope="col">How often</th>
+                        <th scope="col">Usual day</th>
+                        <th scope="col">Time</th>
+                        @if (CanEdit)
                         {
-                            <th scope="col">Time</th>
+                            <th scope="col"><span class="visually-hidden">Actions</span></th>
                         }
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var c in Filtered)
                     {
-                        <tr>
+                        <tr class="@(editingId == c.Id ? "editing" : null)">
                             <td>
                                 <strong>@c.Name</strong>
                                 <div class="muted small">@c.Address</div>
                             </td>
-                            <td>
-                                @if (c.Kind is not null)
-                                {
-                                    <span class="badge @Labels.KindCss(c.Kind)">@Labels.Kind(c.Kind)</span>
-                                }
-                            </td>
                             <td><span class="badge @Labels.FrequencyCss(c.Frequency)">@Labels.Frequency(c.Frequency)</span></td>
                             <td>@(c.PreferredDay?.ToString() ?? c.OneTimeDate?.ToString("MMM d", CultureInfo.InvariantCulture) ?? "")</td>
-                            @if (ShowTime)
+                            <td>@Labels.Duration(c.ServiceMinutes)</td>
+                            @if (CanEdit)
                             {
-                                <td>@Labels.Duration(c.ServiceMinutes)</td>
+                                <td><button type="button" @onclick="() => BeginEdit(c)">Edit</button></td>
                             }
                         </tr>
+                        if (editingId == c.Id && form is not null && CanEdit)
+                        {
+                            <tr class="editor-row">
+                                <td colspan="5">
+                                    <div class="edit-panel">
+                                        <h3>Edit @c.Name</h3>
+
+                                        @if (errors.Count > 0)
+                                        {
+                                            <ul class="error-list" role="alert">
+                                                @foreach (var error in errors)
+                                                {
+                                                    <li>@error</li>
+                                                }
+                                            </ul>
+                                        }
+
+                                        <div class="field-grid">
+                                            <label>Time (minutes on site)
+                                                <input type="text" inputmode="numeric" maxlength="3" @bind="form.Time" />
+                                            </label>
+                                            <label>How often
+                                                <select value="@form.Frequency" @onchange="e => FrequencyChanged(e.Value?.ToString())">
+                                                    @foreach (var frequency in Frequencies)
+                                                    {
+                                                        <option value="@frequency">@Labels.Frequency(frequency)</option>
+                                                    }
+                                                </select>
+                                            </label>
+                                            @if (CustomerRules.IsRepeating(form.Frequency))
+                                            {
+                                                <label>Usual day
+                                                    <select value="@(form.UsualDay?.ToString() ?? "")" @onchange="e => UsualDayChanged(e.Value?.ToString())">
+                                                        <option value="">Pick a day</option>
+                                                        @foreach (var day in CustomerRules.WorkDays)
+                                                        {
+                                                            <option value="@day">@day</option>
+                                                        }
+                                                    </select>
+                                                </label>
+                                            }
+                                            else
+                                            {
+                                                <label>Service date
+                                                    <input type="date" value="@form.ServiceDate" @onchange="e => form.ServiceDate = e.Value?.ToString() ?? string.Empty" />
+                                                </label>
+                                            }
+                                        </div>
+
+                                        <div class="toolbar">
+                                            <button type="button" class="primary" @onclick="SaveAsync">Save</button>
+                                            <button type="button" @onclick="CancelEdit">Cancel</button>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
                     }
                 </tbody>
             </table>
@@ -70,20 +137,96 @@ else
 }
 
 @code {
-    private IReadOnlyList<Customer>? customers;
+    private static readonly VisitFrequency[] Frequencies = Enum.GetValues<VisitFrequency>();
 
-    // The Demo uses one time on site for every stop (see ServiceTime), so a per-customer column would mislead.
-    private bool ShowTime => Options.Value.Mode != AppMode.Demo;
+    private IReadOnlyList<Customer>? customers;
     private string search = "";
+
+    private int? editingId;
+    private CustomerForm? form;
+    private List<string> errors = [];
+    private string? message;
+
+    // Editing is a Demo-only feature, behind the same passphrase unlock as the Employees and Crews pages.
+    private bool IsDemo => Options.Value.Mode == AppMode.Demo;
+    private bool CanEdit => IsDemo && Gate.IsUnlocked;
 
     private IEnumerable<Customer> Filtered =>
         string.IsNullOrWhiteSpace(search)
             ? customers!
             : customers!.Where(c =>
                 c.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                c.Address.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                Labels.Kind(c.Kind).Contains(search, StringComparison.OrdinalIgnoreCase));
+                c.Address.Contains(search, StringComparison.OrdinalIgnoreCase));
 
     protected override async Task OnInitializedAsync()
         => customers = await Repository.GetActiveAsync();
+
+    private void OnLockChanged()
+    {
+        editingId = null;
+        form = null;
+        errors = [];
+        message = null;
+    }
+
+    private void BeginEdit(Customer customer)
+    {
+        editingId = customer.Id;
+        form = new CustomerForm
+        {
+            Time = customer.ServiceMinutes.ToString(CultureInfo.InvariantCulture),
+            Frequency = customer.Frequency,
+            UsualDay = customer.PreferredDay,
+            ServiceDate = customer.OneTimeDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? ""
+        };
+        errors = [];
+        message = null;
+    }
+
+    private void CancelEdit()
+    {
+        editingId = null;
+        form = null;
+        errors = [];
+    }
+
+    private void FrequencyChanged(string? value)
+    {
+        if (form is not null && Enum.TryParse<VisitFrequency>(value, out var frequency) && Enum.IsDefined(frequency))
+            form.Frequency = frequency;
+    }
+
+    private void UsualDayChanged(string? value)
+    {
+        if (form is not null)
+            form.UsualDay = Enum.TryParse<DayOfWeek>(value, out var day) && Enum.IsDefined(day) ? day : null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (form is null || editingId is not int id)
+            return;
+
+        // The unlock runs out after a while. Check again here, on the server, right before anything is saved.
+        if (!Gate.IsUnlocked)
+        {
+            OnLockChanged();
+            message = "Editing was locked again. Click Edit and enter the passphrase to continue.";
+            return;
+        }
+
+        var today = DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+        var result = CustomerRules.Validate(form, today);
+        if (!result.IsValid)
+        {
+            errors = result.Errors.ToList();
+            return;
+        }
+
+        message = await Repository.UpdateAsync(id, result.Update!) ? "Saved." : "That customer could not be saved.";
+        editingId = null;
+        form = null;
+        errors = [];
+        customers = await Repository.GetActiveAsync();
+    }
 }
