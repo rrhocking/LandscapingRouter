@@ -61,6 +61,17 @@ public interface IPlanStatusRepository
     Task<IReadOnlyDictionary<DateOnly, IReadOnlySet<int>>> GetHandPlacedAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
 }
 
+public interface ICrewMemberRepository
+{
+    /// <summary>
+    /// Puts one person on a crew for one day, or takes them off every crew that day when <paramref name="crewId"/> is null.
+    /// A person is on only one crew each day, so adding someone who is already on another crew moves them. This is the same
+    /// data as the weekly grid on the Crews tab. Returns false and changes nothing when the day, person or crew is not valid
+    /// (only active employees can be added).
+    /// </summary>
+    Task<bool> SetMemberAsync(DateOnly date, int employeeId, int? crewId, CancellationToken ct = default);
+}
+
 public interface IEmployeeRepository
 {
     /// <summary>Every employee with their crew and availability, in name order.</summary>

@@ -1,0 +1,109 @@
+@* Who is on each crew on one day. The same data as the week grid on the Crews tab, so a change here shows there and the
+   other way round. While editing is unlocked each crew has a Remove button for each person and an Add person list.
+   A person is on only one crew each day, so adding someone who is on another crew moves them (the list says so, and the
+   message afterwards says what happened). A crew with more people than its size is flagged in words, not only in colour.
+   Everything is written with normal Razor output, which HTML-encodes it. *@
+
+<section class="card crew-members" aria-labelledby="@headingId">
+    <h3 id="@headingId">Crews on @Date.ToString("dddd, MMM d", CultureInfo.InvariantCulture)</h3>
+
+    @if (Message is not null)
+    {
+        <p role="status" class="@(IsError ? "error" : "badge badge-green")">@Message</p>
+    }
+
+    <div class="crew-members-grid">
+        @foreach (var crew in Crews)
+        {
+            var members = MembersOf(crew.Id);
+            var over = members.Count > crew.Size;
+            <div class="crew-members-crew">
+                <h4>
+                    <span class="swatch swatch-@crew.Color" aria-hidden="true"></span>
+                    @crew.Name
+                    <span class="@(over ? "over" : "muted")">@members.Count of @crew.Size @(over ? "(over)" : "")</span>
+                </h4>
+
+                @if (members.Count == 0)
+                {
+                    <p class="muted small">Nobody yet.</p>
+                }
+                else
+                {
+                    <ul class="plain-list">
+                        @foreach (var person in members)
+                        {
+                            <li @key="person.EmployeeId">
+                                @person.FullName <span class="muted small">@person.JobTitle</span>
+                                @if (CanEdit)
+                                {
+                                    <button type="button" aria-label="Remove @person.FullName from @crew.Name"
+                                            @onclick="() => OnChange.InvokeAsync(new MemberChange(Date, person.EmployeeId, null))">Remove</button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+
+                @if (CanEdit)
+                {
+                    var choices = Employees.Where(e => e.Active && CrewOf(e.EmployeeId) != crew.Id).OrderBy(e => e.FullName).ToList();
+                    <label>
+                        <span class="visually-hidden">Add a person to @crew.Name</span>
+                        <select value="@PickFor(crew.Id)" @onchange="e => Pick(crew.Id, e.Value?.ToString())">
+                            <option value="0">Add a person...</option>
+                            @foreach (var person in choices)
+                            {
+                                var current = CrewOf(person.EmployeeId);
+                                <option value="@person.EmployeeId">@(person.FullName + (current is int other ? " (now on " + NameOf(other) + ", will move)" : ""))</option>
+                            }
+                        </select>
+                    </label>
+                    <button type="button" disabled="@(PickFor(crew.Id) == 0)" @onclick="() => AddAsync(crew.Id)">Add</button>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public DateOnly Date { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<CrewInfo> Crews { get; set; } = [];
+
+    /// <summary>Every employee. Only active ones are offered.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<Employee> Employees { get; set; } = [];
+
+    /// <summary>The crew assignments for this day.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<AssignmentEntry> Assignments { get; set; } = [];
+
+    [Parameter] public bool CanEdit { get; set; }
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public bool IsError { get; set; }
+    [Parameter] public EventCallback<MemberChange> OnChange { get; set; }
+
+    private readonly string headingId = "members-" + Guid.NewGuid().ToString("N")[..8];
+    private readonly Dictionary<int, int> picks = new();
+
+    private int? CrewOf(int employeeId) =>
+        Assignments.Where(a => a.Date == Date && a.EmployeeId == employeeId).Select(a => (int?)a.CrewId).FirstOrDefault();
+
+    private List<Employee> MembersOf(int crewId) =>
+        Employees.Where(e => Assignments.Any(a => a.Date == Date && a.EmployeeId == e.EmployeeId && a.CrewId == crewId))
+                 .OrderBy(e => e.FullName).ToList();
+
+    private string NameOf(int crewId) => Crews.FirstOrDefault(c => c.Id == crewId)?.Name ?? "another crew";
+
+    private int PickFor(int crewId) => picks.GetValueOrDefault(crewId);
+
+    private void Pick(int crewId, string? value) =>
+        picks[crewId] = int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0;
+
+    private async Task AddAsync(int crewId)
+    {
+        var employeeId = PickFor(crewId);
+        if (employeeId == 0) return;
+
+        picks[crewId] = 0;
+        await OnChange.InvokeAsync(new MemberChange(Date, employeeId, crewId));
+    }
+}

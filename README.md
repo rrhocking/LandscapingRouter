@@ -93,6 +93,11 @@ and shows road distance and drive time.
   Moves are saved in the Demo database until the demo restarts. The server checks every move: the stop and crew must
   exist, the day must be Monday to Saturday, and a customer cannot have two stops on one day. While locked, no move
   controls show.
+  Each day tab also has a **Crews on this day** panel showing who is on each crew, with each crew's people against its size
+  (a crew with more people than its size is flagged "(over)"). Once you click **Edit** and enter the passphrase you can
+  **Remove** a person or **Add** one from a list of active employees. A person is on only one crew each day, so adding
+  someone who is already on another crew moves them, and a message says so. It is the same data as the week grid on the
+  Crews tab, so a change in one shows in the other.
   The Demo plans each day across three crews: the day's houses are put in order by compass direction around the depot
   and cut into three neighbourhoods with about the same time on site (`CrewSplitter`).
 - **Day plan** (`/day`, or `/day/2026-12-28` for a given date; `?crew=2` opens one crew). When several crews work the

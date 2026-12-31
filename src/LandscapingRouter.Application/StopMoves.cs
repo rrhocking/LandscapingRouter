@@ -29,3 +29,6 @@ public interface IStopMoveRepository
     /// </summary>
     Task<bool> NudgeAsync(StopNudge nudge, CancellationToken ct = default);
 }
+
+/// <summary>Asks for one person to be put on a crew for one day (or taken off, when <paramref name="CrewId"/> is null).</summary>
+public sealed record MemberChange(DateOnly Date, int EmployeeId, int? CrewId);

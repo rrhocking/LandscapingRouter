@@ -221,6 +221,14 @@ tbody tr:hover { background: var(--green-50); }
 .move-form label { margin-right: .75rem; }
 .move-form select { font: inherit; padding: .3rem; }
 
+/* Who is on each crew for a day */
+.crew-members-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+.crew-members h4 { margin: 0 0 .4rem; }
+.crew-members .over { color: #9b1c1c; font-weight: 600; }
+.plain-list { list-style: none; margin: 0 0 .5rem; padding: 0; }
+.plain-list li { margin: .2rem 0; }
+.plain-list button { padding: .1rem .45rem; margin-left: .4rem; }
+
 /* Print, text, email and copy buttons */
 .share-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .75rem 0; }
 .button-link {
