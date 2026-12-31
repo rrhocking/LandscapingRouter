@@ -59,6 +59,10 @@ else
                 {
                     <span role="status" class="badge @(IsDirty ? "badge-amber" : "badge-green")">@(IsDirty ? "Unsaved changes" : "All changes saved")</span>
                 }
+                @if (!Gate.IsUnlocked)
+                {
+                    <span class="muted small">Locked: click Edit to change times and notes.</span>
+                }
             </EditLockBar>
         </div>
     }
@@ -89,7 +93,7 @@ else
         <section class="card">
             <div class="card-head">
                 <h2>Route order</h2>
-                @if (Edits.HasEdits(date))
+                @if (CanEdit && Edits.HasEdits(date))
                 {
                     <button type="button" @onclick="ResetEdits">Reset edits</button>
                 }
@@ -97,8 +101,8 @@ else
             @if (IsDemo)
             {
                 <p class="muted small">
-                    Time and notes can be changed here. The changes show on screen and on the printed sheet. They are only
-                    kept for this visit until you click Edit, enter the passphrase and press <strong>Save day plan</strong>.
+                    To change a time or a note, click Edit and enter the passphrase. The changes show on screen and on the
+                    printed sheet. They are only kept for this visit until you press <strong>Save day plan</strong>.
                     Saved changes show for everyone who opens this day, until the demo site restarts.
                 </p>
             }
@@ -151,7 +155,7 @@ else
                                 </td>
                                 <td>
                                     <input type="number" class="cell-input cell-minutes @(Edits.HasMinutesEdit(date, c.Id) ? "edited" : "")"
-                                           min="@VisitEdits.MinMinutes" max="@VisitEdits.MaxMinutes" step="1"
+                                           min="@VisitEdits.MinMinutes" max="@VisitEdits.MaxMinutes" step="1" readonly="@(!CanEdit)"
                                            value="@MinutesFor(c)"
                                            @onchange="(ChangeEventArgs e) => MinutesChanged(c, e)"
                                            @key="InputKey(c.Id, 'm')"
@@ -159,7 +163,7 @@ else
                                 </td>
                                 <td>
                                     <input type="text" class="cell-input cell-notes @(Edits.HasNotesEdit(date, c.Id) ? "edited" : "")"
-                                           maxlength="@VisitEdits.MaxNoteLength"
+                                           maxlength="@VisitEdits.MaxNoteLength" readonly="@(!CanEdit)"
                                            value="@Edits.Notes(date, c)"
                                            @onchange="(ChangeEventArgs e) => NotesChanged(c, e)"
                                            @key="InputKey(c.Id, 'n')"
@@ -206,6 +210,9 @@ else
     // Saving is a Demo-only feature, behind the same passphrase unlock as the Employees, Crews and Customers pages.
     // (A Private database has no migrations yet, so a new table cannot be added to it safely.)
     private bool IsDemo => Options.Value.Mode == AppMode.Demo;
+
+    // On the Demo site the time and notes boxes are read-only until editing is unlocked. Private mode has no lock.
+    private bool CanEdit => !IsDemo || Gate.IsUnlocked;
 
     // What the database holds for the day on screen, so the page can tell whether there is anything unsaved.
     private IReadOnlyList<SavedEdit> savedForDay = [];
@@ -315,6 +322,13 @@ else
 
     private void MinutesChanged(Customer customer, ChangeEventArgs e)
     {
+        // The boxes are read-only while locked, but the server does not rely on that: a change that arrives anyway is turned down.
+        if (!CanEdit)
+        {
+            RejectInput(customer.Id, 'm');
+            return;
+        }
+
         saveMessage = null;
         var standard = ServiceTime.MinutesFor(customer, date, Options.Value.Mode);
 
@@ -327,6 +341,12 @@ else
 
     private void NotesChanged(Customer customer, ChangeEventArgs e)
     {
+        if (!CanEdit)
+        {
+            RejectInput(customer.Id, 'n');
+            return;
+        }
+
         saveMessage = null;
         var typed = e.Value?.ToString() ?? "";
         Edits.SetNotes(date, customer, typed);
@@ -338,6 +358,9 @@ else
 
     private void ResetEdits()
     {
+        if (!CanEdit)
+            return;
+
         saveMessage = null;
         Edits.ResetDay(date);
         resetCount++;

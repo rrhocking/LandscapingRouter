@@ -84,8 +84,8 @@ and shows road distance and drive time.
   printed sheet, applies to that stop on that day only, and stays while you move between days. On its own it is not
   saved: a page refresh clears it, and **Reset edits** puts the day's original values back. Edits belong to the browser
   session that typed them and are not seen by other visitors.
-  **Save day plan (Demo mode only):** after **Edit** and the passphrase (the same unlock as Employees, Crews and
-  Customers), the button saves that day's changed times and notes to the database (the `SavedVisitEdits` table). They then
+  **Save day plan (Demo mode only):** on the Demo site the Time and Notes boxes are read-only until you click **Edit**
+  and enter the passphrase (the same unlock as Employees, Crews and Customers). Then the button saves that day's changed times and notes to the database (the `SavedVisitEdits` table). They then
   show for everyone who opens that day, and on the printed sheet. A badge shows **Unsaved changes** or **All changes
   saved**. The server checks again before saving: the unlock is still open, the time is 5 to 480 whole minutes, notes are
   plain text up to 200 characters, and only customers with a stop that day are accepted. The demo database is rebuilt
