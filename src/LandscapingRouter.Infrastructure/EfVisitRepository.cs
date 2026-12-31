@@ -17,4 +17,19 @@ public sealed class EfVisitRepository(IDbContextFactory<RoutingDbContext> factor
             .OrderBy(v => v.CrewId).ThenBy(v => v.Sequence)
             .ToListAsync(ct);
     }
+
+    public async Task<IReadOnlyDictionary<DateOnly, int>> GetCountsAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+
+        // One grouped query for the whole range, instead of one query per day. Customer is not loaded: only counts leave the database.
+        var rows = await db.Visits
+            .AsNoTracking()
+            .Where(v => v.Date >= from && v.Date <= to)
+            .GroupBy(v => v.Date)
+            .Select(g => new { Date = g.Key, Houses = g.Count() })
+            .ToListAsync(ct);
+
+        return rows.ToDictionary(r => r.Date, r => r.Houses);
+    }
 }

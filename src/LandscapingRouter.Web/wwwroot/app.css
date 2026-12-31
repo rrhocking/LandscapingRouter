@@ -123,6 +123,31 @@ main { max-width: 1100px; margin: 1.25rem auto; padding: 0 1rem; min-height: 60v
 .print-options { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .print-options label { display: inline-flex; align-items: center; gap: .35rem; }
 
+/* Month plan */
+.month-grid { table-layout: fixed; }
+.month-grid th, .month-grid td { text-align: center; padding: 0; }
+.month-grid thead th { padding: .45rem .3rem; }
+.month-grid .month-week { text-align: left; width: 7rem; padding: .5rem .6rem; font-weight: 600; }
+.month-day a {
+    display: flex; flex-direction: column; align-items: flex-start; gap: .1rem;
+    min-height: 4.25rem; padding: .4rem .5rem; color: var(--ink); text-decoration: none;
+}
+.month-day a:hover, .month-day a:focus-visible { background: var(--green-100); }
+.month-day-number { font-weight: 700; }
+.month-houses { font-size: .9rem; color: var(--green-700); font-weight: 600; }
+.month-outside a { color: var(--muted); background: #f1f4f2; }
+.month-outside .month-houses { color: var(--muted); font-weight: 400; }
+.month-today { outline: 3px solid var(--green-700); outline-offset: -3px; border-radius: 4px; }
+.month-today-tag {
+    font-size: .75rem; font-weight: 700; color: #fff; background: var(--green-700);
+    border-radius: 999px; padding: 0 .45rem;
+}
+@media (max-width: 600px) {
+    .month-grid .month-week { width: 4.5rem; }
+    .month-day a { min-height: 3.5rem; padding: .3rem .25rem; }
+    .month-houses { font-size: .75rem; }
+}
+
 button {
     padding: .5rem .9rem; border: 1px solid var(--green-700); background: #fff;
     color: var(--green-700); border-radius: 8px; cursor: pointer; font: inherit;

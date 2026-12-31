@@ -19,6 +19,13 @@ public interface ICustomerRepository
 public interface IVisitRepository
 {
     Task<IReadOnlyList<Visit>> GetForDateAsync(DateOnly date, CancellationToken ct = default);
+
+    /// <summary>
+    /// How many houses are planned on each date from <paramref name="from"/> to <paramref name="to"/>, both included.
+    /// A date with no houses is not in the result. One database query covers the whole range, and each number is the
+    /// same count the Day plan page shows for that date.
+    /// </summary>
+    Task<IReadOnlyDictionary<DateOnly, int>> GetCountsAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
 }
 
 public interface IEmployeeRepository
