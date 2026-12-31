@@ -87,6 +87,12 @@ and shows road distance and drive time.
   planned day and week. **Confirm week** (or **Confirm day** on a day tab) is locked until you click **Edit** and enter
   the passphrase, and the server checks the unlock again when you press it. A confirmed day can still be edited and
   stays confirmed. A stop placed or moved by hand is marked **Placed by hand** on its day tab (the Demo has one sample).
+  In the Demo, once you click **Edit** and enter the passphrase, each stop on a day tab has **up** and **down** buttons
+  and a **Move to...** button that sends it to another day of the week and/or another crew (at the end of that crew's
+  stops). The two crew-days involved are renumbered, the totals update, and the stop is marked **Placed by hand**.
+  Moves are saved in the Demo database until the demo restarts. The server checks every move: the stop and crew must
+  exist, the day must be Monday to Saturday, and a customer cannot have two stops on one day. While locked, no move
+  controls show.
   The Demo plans each day across three crews: the day's houses are put in order by compass direction around the depot
   and cut into three neighbourhoods with about the same time on site (`CrewSplitter`).
 - **Day plan** (`/day`, or `/day/2026-12-28` for a given date; `?crew=2` opens one crew). When several crews work the

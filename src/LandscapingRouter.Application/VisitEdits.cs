@@ -90,6 +90,9 @@ public sealed class VisitEdits
             Store((date, s.CustomerId), new Edit(s.Minutes, s.Notes));
     }
 
+    /// <summary>Drops the changes for one customer on one day, for example when that customer's stop was moved to another day.</summary>
+    public void Remove(DateOnly date, int customerId) => edits.Remove((date, customerId));
+
     /// <summary>Puts back the original time and notes for every stop of one day.</summary>
     public void ResetDay(DateOnly date)
     {

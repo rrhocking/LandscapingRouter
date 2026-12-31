@@ -28,7 +28,7 @@
             <table>
                 <caption class="visually-hidden">Stops for @CrewName in route order</caption>
                 <thead>
-                    <tr><th scope="col">#</th><th scope="col">Customer</th><th scope="col">How often</th><th scope="col">Time (min)</th><th scope="col">Notes</th></tr>
+                    <tr><th scope="col">#</th><th scope="col">Customer</th><th scope="col">How often</th><th scope="col">Time (min)</th><th scope="col">Notes</th>@if (CanMove){<th scope="col">Move</th>}</tr>
                 </thead>
                 <tbody>
                     @{
@@ -41,11 +41,11 @@
                     {
                         <tr class="route-depot">
                             <td></td>
-                            <td colspan="4"><strong>Start at the depot</strong></td>
+                            <td colspan="@Span"><strong>Start at the depot</strong></td>
                         </tr>
                         <tr class="route-next">
                             <td></td>
-                            <td colspan="4"><NextStopDetails Leg="directions[0]" ShowDirections="true" Foldable="true" /></td>
+                            <td colspan="@Span"><NextStopDetails Leg="directions[0]" ShowDirections="true" Foldable="true" /></td>
                         </tr>
                     }
                     @foreach (var v in Visits)
@@ -55,7 +55,7 @@
                             continue;
                         }
 
-                        <tr>
+                        <tr @key="v.Id">
                             <td>@v.Sequence</td>
                             <td>
                                 <strong>@c.Name</strong>
@@ -68,14 +68,52 @@
                             <td><span class="badge @Labels.FrequencyCss(c.Frequency)">@Labels.Frequency(c.Frequency)</span></td>
                             <td>@MinutesFor(c)</td>
                             <td>@Edits.Notes(Date, c)</td>
+                            @if (CanMove)
+                            {
+                                var position = IndexOf(v);
+                                <td class="move-controls">
+                                    <button type="button" aria-label="Move @c.Name up" title="Move up"
+                                            disabled="@(position == 0)" @onclick="() => NudgeAsync(v, -1)">&uarr;</button>
+                                    <button type="button" aria-label="Move @c.Name down" title="Move down"
+                                            disabled="@(position == Visits.Count - 1)" @onclick="() => NudgeAsync(v, 1)">&darr;</button>
+                                    <button type="button" aria-expanded="@(movingVisitId == v.Id ? "true" : "false")"
+                                            @onclick="() => OpenMove(v)">Move to...</button>
+                                </td>
+                            }
                         </tr>
+                        @if (CanMove && movingVisitId == v.Id)
+                        {
+                            <tr class="move-form" @key="@("move" + v.Id)">
+                                <td></td>
+                                <td colspan="@Span">
+                                    <label>Day
+                                        <select @bind="moveDateText">
+                                            @foreach (var day in Days)
+                                            {
+                                                <option value="@DateValue(day)">@day.ToString("dddd, MMM d", CultureInfo.InvariantCulture)</option>
+                                            }
+                                        </select>
+                                    </label>
+                                    <label>Crew
+                                        <select @bind="moveCrewId">
+                                            @foreach (var crew in Crews)
+                                            {
+                                                <option value="@crew.Id">@crew.Name</option>
+                                            }
+                                        </select>
+                                    </label>
+                                    <button type="button" @onclick="ConfirmMoveAsync">Move @c.Name</button>
+                                    <button type="button" @onclick="CloseMove">Cancel</button>
+                                </td>
+                            </tr>
+                        }
 
                         legNumber++;
                         if (DirectionsOn && legNumber < directions.Count)
                         {
                             <tr class="route-next">
                                 <td></td>
-                                <td colspan="4"><NextStopDetails Leg="directions[legNumber]" ShowDirections="true" Foldable="true" /></td>
+                                <td colspan="@Span"><NextStopDetails Leg="directions[legNumber]" ShowDirections="true" Foldable="true" /></td>
                             </tr>
                         }
                     }
@@ -101,14 +139,54 @@
     [Parameter, EditorRequired] public int CrewId { get; set; }
     [Parameter, EditorRequired] public string CrewName { get; set; } = "";
 
-    /// <summary>A key from the fixed colour list, never free text. It only picks a CSS class.</summary>
     /// <summary>Ids of the customers on this day whose stop was placed or moved by hand. They get a marker.</summary>
     [Parameter] public IReadOnlySet<int> HandPlaced { get; set; } = new HashSet<int>();
 
+    /// <summary>A key from the fixed colour list, never free text. It only picks a CSS class.</summary>
     [Parameter] public string Color { get; set; } = CrewColors.Default;
 
     /// <summary>This crew's visits for the day in stop order. The caller keeps the same list between renders.</summary>
     [Parameter, EditorRequired] public IReadOnlyList<Visit> Visits { get; set; } = [];
+
+    /// <summary>Whether to show the move and reorder controls (the page shows them only while editing is unlocked).</summary>
+    [Parameter] public bool CanMove { get; set; }
+
+    /// <summary>The days a stop can be moved to, and the crews it can go to.</summary>
+    [Parameter] public IReadOnlyList<DateOnly> Days { get; set; } = [];
+    [Parameter] public IReadOnlyList<CrewInfo> Crews { get; set; } = [];
+
+    [Parameter] public EventCallback<StopMove> OnMove { get; set; }
+    [Parameter] public EventCallback<StopNudge> OnNudge { get; set; }
+
+    private int? movingVisitId;
+    private string moveDateText = "";
+    private int moveCrewId;
+
+    private int Span => CanMove ? 5 : 4;
+
+    private int IndexOf(Visit visit) => Visits.ToList().FindIndex(v => v.Id == visit.Id);
+
+    private static string DateValue(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private void OpenMove(Visit visit)
+    {
+        movingVisitId = movingVisitId == visit.Id ? null : visit.Id;
+        moveDateText = DateValue(Date);
+        moveCrewId = CrewId;
+    }
+
+    private void CloseMove() => movingVisitId = null;
+
+    private async Task ConfirmMoveAsync()
+    {
+        if (movingVisitId is not { } id || MonthCalendar.ParseDay(moveDateText) is not { } day)
+            return;
+
+        movingVisitId = null;
+        await OnMove.InvokeAsync(new StopMove(id, day, moveCrewId));
+    }
+
+    private Task NudgeAsync(Visit visit, int direction) => OnNudge.InvokeAsync(new StopNudge(visit.Id, direction));
 
     private readonly string headingId = "crew-" + Guid.NewGuid().ToString("N")[..8];
 
