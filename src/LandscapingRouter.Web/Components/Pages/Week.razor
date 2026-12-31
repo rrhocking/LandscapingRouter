@@ -10,9 +10,9 @@
 
 <PageTitle>Week plan | Landscaping Router</PageTitle>
 
-<h1>Week plan</h1>
+<h1 class="no-print">Week plan</h1>
 
-<div class="toolbar" role="group" aria-label="Choose a week">
+<div class="toolbar no-print" role="group" aria-label="Choose a week">
     <button type="button" @onclick="() => GoToWeek(monday.AddDays(-7))">&laquo; Previous week</button>
     <button type="button" @onclick="() => GoToWeek(Today())">This week</button>
     <button type="button" @onclick="() => GoToWeek(monday.AddDays(7))">Next week &raquo;</button>
@@ -22,10 +22,11 @@
 
 @if (overview is null)
 {
-    <p class="muted">Loading the week...</p>
+    <p class="muted no-print">Loading the week...</p>
 }
 else
 {
+    <div class="no-print">
     <nav class="week-tabs" aria-label="Parts of the week plan">
         <button type="button" class="week-tab @(activeDay is null ? "active" : "")"
                 aria-current="@(activeDay is null ? "true" : null)" @onclick="() => ShowTab(null)">
@@ -100,6 +101,10 @@ else
                 </table>
             </div>
             <p class="muted small">Click a day to open its tab. Times include any changes saved on the Day plan.</p>
+            @if (overview.Houses > 0)
+            {
+                <ShareBar What="week" Body="@WeekText()" Subject="@ScheduleText.WeekSubject(monday)" />
+            }
         </section>
     }
     else
@@ -123,6 +128,8 @@ else
                     @(summary.Crews.Count == 1 ? "1 crew" : $"{summary.Crews.Count} crews")
                 </p>
 
+                <ShareBar What="day" Body="@ScheduleText.ForDay(ShareDayFor(shown))" Subject="@ScheduleText.DaySubject(shown)" />
+
                 @foreach (var group in GroupsFor(shown))
                 {
                     <CrewRouteCard @key="(shown, group.CrewId)" Date="shown" CrewId="group.CrewId" CrewName="@group.Name"
@@ -130,6 +137,18 @@ else
                 }
             }
         </section>
+    }
+    </div>
+
+    @* What is printed: the whole week on the Overview tab, or the one day on a day tab. *@
+    @if (activeDay is { } printed)
+    {
+        <SchedulePrintSheet Title="Day schedule" Days="@(new[] { ShareDayFor(printed) })" IsDemo="IsDemo" />
+    }
+    else
+    {
+        <SchedulePrintSheet Title="@("Week of " + monday.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture))"
+                            Days="WeekShareDays()" IsDemo="IsDemo" />
     }
 }
 
@@ -237,6 +256,20 @@ else
 
     private IReadOnlyList<CrewGroup> GroupsFor(DateOnly date) =>
         groupsByDay.TryGetValue(date, out var groups) ? groups : [];
+
+    // The schedule as it is sent: what the screen shows (crew, stops in order, address, time and notes), nothing more.
+    private ShareDay ShareDayFor(DateOnly date) =>
+        new(date, GroupsFor(date)
+            .Select(g => new ShareCrew(g.Name, g.Visits
+                .Where(v => v.Customer is not null)
+                .Select(v => new ShareStop(v.Sequence, v.Customer!.Name, v.Customer.Address, MinutesOf(v), Edits.Notes(date, v.Customer)))
+                .ToList()))
+            .ToList());
+
+    private IReadOnlyList<ShareDay> WeekShareDays() =>
+        Enumerable.Range(0, MonthCalendar.DaysPerWeek).Select(offset => ShareDayFor(monday.AddDays(offset))).ToList();
+
+    private string WeekText() => ScheduleText.ForWeek(monday, WeekShareDays());
 
     private string ColorOf(int crewId) => crewColors.GetValueOrDefault(crewId) ?? CrewColors.Default;
 

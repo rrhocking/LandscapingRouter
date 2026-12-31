@@ -1,0 +1,62 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime Js
+
+@* Print, text, email and copy buttons for one piece of the schedule (a week or a day). Print opens the browser's print
+   dialog (the page's print styles show the plain sheet). Text and Email are ordinary links that open the phone's own
+   text or mail app with the message already typed in. Copy puts the same text on the clipboard. Nothing is sent
+   by the server. The text is built in ScheduleText from values the screen already shows. *@
+
+<div class="share-bar no-print" role="group" aria-label="Send the @What">
+    <button type="button" @onclick="PrintAsync">Print @What</button>
+    <a class="button-link" href="@TextLink">Text @What</a>
+    <a class="button-link" href="@EmailLink">Email @What</a>
+    <button type="button" @onclick="CopyAsync">Copy text</button>
+    <span class="share-status muted" role="status" aria-live="polite">@status</span>
+</div>
+
+@code {
+    /// <summary>"week" or "day", used in the button names.</summary>
+    [Parameter, EditorRequired] public string What { get; set; } = "";
+
+    /// <summary>The plain text to send.</summary>
+    [Parameter, EditorRequired] public string Body { get; set; } = "";
+
+    [Parameter, EditorRequired] public string Subject { get; set; } = "";
+
+    private string? status;
+
+    private string TextLink => ScheduleLinks.Text(Body);
+    private string EmailLink => ScheduleLinks.Email(Subject, Body);
+
+    protected override void OnParametersSet() => status = null;
+
+    private async Task PrintAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("print");
+        }
+        catch (JSDisconnectedException)
+        {
+            // The browser tab closed while the request was in flight; there is nothing left to print.
+        }
+    }
+
+    private async Task CopyAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", Body);
+            status = "Copied.";
+        }
+        catch (JSDisconnectedException)
+        {
+            // The tab is gone, so there is nobody to tell.
+        }
+        catch (JSException)
+        {
+            // The browser can refuse clipboard access (for example on a page that is not secure).
+            status = "Could not copy. Try Print or Text instead.";
+        }
+    }
+}
