@@ -11,6 +11,7 @@
 @inject ICrewMemberRepository MemberRepository
 @inject IEmployeeRepository EmployeeRepository
 @inject ProposalService Proposals
+@inject IOutcomeRepository OutcomeRepository
 @inject EditGate Gate
 @inject NavigationManager Navigation
 
@@ -124,7 +125,7 @@ else
                                 </th>
                                 @if (day.IsPlanned)
                                 {
-                                    <td>@day.Houses</td>
+                                    <td>@(day.Houses + DoneText(day.Date, day.Houses))</td>
                                     <td>@Labels.Duration(day.Minutes)</td>
                                     <td>
                                         @foreach (var share in day.Crews)
@@ -242,7 +243,8 @@ else
                     <CrewRouteCard @key="(shown, group.CrewId)" Date="shown" CrewId="group.CrewId" CrewName="@group.Name"
                                    Color="@group.Color" Visits="group.Visits" HandPlaced="HandPlacedOn(shown)"
                                    CanMove="@(IsDemo && Gate.IsUnlocked)" Days="WeekDays()" Crews="crewChoices"
-                                   OnMove="MoveStopAsync" OnNudge="NudgeStopAsync" />
+                                   OnMove="MoveStopAsync" OnNudge="NudgeStopAsync"
+                                   Outcomes="OutcomesOn(shown)" OnOutcome="MarkOutcomeAsync" />
                 }
             }
         </section>
@@ -282,6 +284,7 @@ else
     private string? moveMessage;
     private string? memberMessage;
     private string? proposalMessage;
+    private IReadOnlyDictionary<DateOnly, IReadOnlyDictionary<int, StopOutcome>> outcomes = new Dictionary<DateOnly, IReadOnlyDictionary<int, StopOutcome>>();
     private bool proposalFailed;
     private bool memberIsError;
     private IReadOnlyList<Employee> employees = [];
@@ -351,6 +354,7 @@ else
         var confirmedDays = new HashSet<DateOnly>();
         IReadOnlyList<CrewInfo> choices = [];
         IReadOnlyList<Employee> staff = [];
+        IReadOnlyDictionary<DateOnly, IReadOnlyDictionary<int, StopOutcome>> marks = new Dictionary<DateOnly, IReadOnlyDictionary<int, StopOutcome>>();
         IReadOnlyList<AssignmentEntry> crewDays = [];
         IReadOnlyDictionary<DateOnly, IReadOnlySet<int>> placed = new Dictionary<DateOnly, IReadOnlySet<int>>();
         if (IsDemo)
@@ -373,6 +377,7 @@ else
             colors = crews.ToDictionary(c => c.Id, c => c.Color);
             choices = crews;
             staff = await EmployeeRepository.GetAllAsync();
+            marks = await OutcomeRepository.GetRangeAsync(week, last);
             crewDays = await CrewRepository.GetWeekAsync(week);
         }
 
@@ -381,6 +386,7 @@ else
         crewColors = colors;
         crewChoices = choices;
         employees = staff;
+        outcomes = marks;
         assignments = crewDays;
         confirmed = confirmedDays;
         handPlaced = placed;
@@ -467,7 +473,7 @@ else
         var moved = await MoveRepository.MoveAsync(move);
         if (!moved)
         {
-            moveMessage = "That move was not made. The day or crew may not exist, or the customer already has a stop that day.";
+            moveMessage = "That move was not made. The day or crew may not exist, the customer may already have a stop that day, or the stop is already completed.";
             return;
         }
 
@@ -493,6 +499,44 @@ else
         if (!await MoveRepository.NudgeAsync(nudge))
         {
             moveMessage = "That stop could not be moved.";
+            return;
+        }
+
+        moveMessage = null;
+        await LoadAsync(quiet: true);
+    }
+
+    // For example " (5 done)" or " (all done)": the planned stops of that day that are marked completed.
+    private string DoneText(DateOnly date, int houses)
+    {
+        if (!IsDemo || !outcomes.TryGetValue(date, out var marks))
+            return "";
+
+        var done = GroupsFor(date).SelectMany(g => g.Visits)
+            .Count(v => marks.TryGetValue(v.CustomerId, out var outcome) && outcome.Status == OutcomeStatus.Completed);
+        return done == 0 ? "" : done >= houses ? " (all done)" : $" ({done} done)";
+    }
+
+    private IReadOnlyDictionary<int, StopOutcome> OutcomesOn(DateOnly date) =>
+        outcomes.TryGetValue(date, out var day) ? day : new Dictionary<int, StopOutcome>();
+
+    private async Task MarkOutcomeAsync(OutcomeForm form)
+    {
+        if (!IsDemo)
+            return;
+
+        // The unlock runs out after a while. Check again here, on the server, right before anything is saved.
+        if (!Gate.IsUnlocked)
+        {
+            moveMessage = "Marking stops is locked. Click Edit and enter the passphrase first.";
+            return;
+        }
+
+        // The repository checks the form again (reason, minutes) and that the customer really has a stop that day.
+        var result = await OutcomeRepository.SetAsync(form);
+        if (!result.Saved)
+        {
+            moveMessage = string.Join(" ", result.Errors);
             return;
         }
 

@@ -48,6 +48,9 @@ public sealed class EfProposalWriter(IDbContextFactory<RoutingDbContext> factory
         await db.HandPlacedStops
             .Where(x => dates.Contains(x.Date) && !db.Visits.Any(v => v.Date == x.Date && v.CustomerId == x.CustomerId))
             .ExecuteDeleteAsync(ct);
+        await db.VisitOutcomes
+            .Where(x => dates.Contains(x.Date) && !db.Visits.Any(v => v.Date == x.Date && v.CustomerId == x.CustomerId))
+            .ExecuteDeleteAsync(ct);
 
         await transaction.CommitAsync(ct);
         return true;

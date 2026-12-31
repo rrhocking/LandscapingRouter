@@ -106,6 +106,12 @@ and shows road distance and drive time.
   A crew's day over 9 hours on site is flagged **Long day** (a flag, never a block). **Re-propose keeping my changes**
   plans the days again but leaves stops you placed by hand where you put them, and never changes confirmed days. The same
   input always gives the same proposal.
+  **Completion tracking:** once you click **Edit** and enter the passphrase, **Mark done or skipped...** on a stop records
+  **Completed** (with the actual minutes, optional) or **Skipped** (with a reason, required, plain text, at most 200
+  characters). The mark shows on the stop, the Overview shows how many of a day's stops are done, and the Month plan shows
+  "5 of 8 done" for a day and a **Done** chip when every stop is completed. A completed stop stays where it is. A skipped
+  stop keeps its reason and can be moved to another day, where it shows "Planned again (skipped earlier: ...)".
+  Re-proposing never plans over a completed or skipped stop. Marks are kept in the Demo database until the demo restarts.
   The Demo plans each day across three crews: the day's houses are put in order by compass direction around the depot
   and cut into three neighbourhoods with about the same time on site (`CrewSplitter`).
 - **Day plan** (`/day`, or `/day/2026-12-28` for a given date; `?crew=2` opens one crew). When several crews work the

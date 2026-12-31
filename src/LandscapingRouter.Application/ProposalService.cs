@@ -35,6 +35,7 @@ public sealed class ProposalService(
     IEmployeeRepository employees,
     IVisitRepository visits,
     IPlanStatusRepository status,
+    IOutcomeRepository outcomes,
     IProposalWriter writer)
 {
     public async Task<ProposalResult> ProposeAsync(ProposalRequest request, GeoPoint depot, CancellationToken ct = default)
@@ -55,6 +56,7 @@ public sealed class ProposalService(
         var planned = existing.Select(v => v.Date).ToHashSet();
         var confirmed = await status.GetConfirmedAsync(monday, saturday, ct);
         var handPlaced = await status.GetHandPlacedAsync(monday, saturday, ct);
+        var marked = await outcomes.GetRangeAsync(monday, saturday, ct);
 
         List<DateOnly> targets;
         var notes = new List<string>();
@@ -84,10 +86,11 @@ public sealed class ProposalService(
             return new ProposalResult(false, string.Join(" ", notes), []);
         }
 
-        // Stops that stay: every stop on a day that is not being proposed, and (when keeping my changes) the stops placed by hand.
+        // Stops that stay: every stop on a day that is not being proposed, and (when keeping my changes) the stops placed by
+        // hand and the stops already marked completed or skipped, which are history and are never planned over.
         var kept = existing
             .Where(v => !targets.Contains(v.Date) || (request.Mode == ProposalMode.KeepMyChanges
-                                                      && handPlaced.TryGetValue(v.Date, out var ids) && ids.Contains(v.CustomerId)))
+                                                      && (IsPlacedByHand(handPlaced, v) || IsMarkedDoneOrSkipped(marked, v))))
             .Select(v => new KeptStop(v.Date, v.CustomerId, v.CrewId, v.Sequence))
             .ToList();
 
@@ -109,5 +112,12 @@ public sealed class ProposalService(
         return new ProposalResult(true, string.Join(" ", new[] { headline }.Concat(notes)), changed);
 
         static ProposalResult Fail(string message) => new(false, message, []);
+
+        static bool IsPlacedByHand(IReadOnlyDictionary<DateOnly, IReadOnlySet<int>> placed, Visit v) =>
+            placed.TryGetValue(v.Date, out var ids) && ids.Contains(v.CustomerId);
+
+        static bool IsMarkedDoneOrSkipped(IReadOnlyDictionary<DateOnly, IReadOnlyDictionary<int, StopOutcome>> marks, Visit v) =>
+            marks.TryGetValue(v.Date, out var day) && day.TryGetValue(v.CustomerId, out var outcome)
+            && outcome.Status is OutcomeStatus.Completed or OutcomeStatus.Skipped;
     }
 }

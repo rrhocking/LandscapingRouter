@@ -16,6 +16,7 @@ public class RoutingDbContext(DbContextOptions<RoutingDbContext> options) : DbCo
     public DbSet<SavedVisitEdit> SavedVisitEdits => Set<SavedVisitEdit>();
     public DbSet<ConfirmedDay> ConfirmedDays => Set<ConfirmedDay>();
     public DbSet<HandPlacedStop> HandPlacedStops => Set<HandPlacedStop>();
+    public DbSet<VisitOutcome> VisitOutcomes => Set<VisitOutcome>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -77,6 +78,14 @@ public class RoutingDbContext(DbContextOptions<RoutingDbContext> options) : DbCo
 
         modelBuilder.Entity<HandPlacedStop>(e =>
         {
+            e.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.Date, x.CustomerId }).IsUnique();
+        });
+
+        modelBuilder.Entity<VisitOutcome>(e =>
+        {
+            e.Property(x => x.Status).IsRequired().HasMaxLength(20);
+            e.Property(x => x.Reason).HasMaxLength(OutcomeRules.MaxReasonLength);
             e.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.Date, x.CustomerId }).IsUnique();
         });

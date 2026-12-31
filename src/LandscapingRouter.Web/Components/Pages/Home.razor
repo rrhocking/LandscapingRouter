@@ -1,6 +1,7 @@
 @page "/"
 @inject IVisitRepository Visits
 @inject IPlanStatusRepository PlanStatusRepository
+@inject IOutcomeRepository OutcomeRepository
 @inject IOptions<AppOptions> Options
 @inject TimeProvider Clock
 
@@ -51,6 +52,10 @@ else
                                 @week.Monday.ToString("MMM d", CultureInfo.InvariantCulture)
                             </a>
                             <div class="muted small">@HousesText(week.Houses)</div>
+                            @if (week.Completed > 0)
+                            {
+                                <div class="muted small">@week.Completed of @week.Houses done</div>
+                            }
                             @if (week.Status is { } weekStatus)
                             {
                                 <div><span class="badge @PlanStatuses.Css(weekStatus)">@PlanStatuses.Label(weekStatus, week.PlannedDays, week.ConfirmedDays)</span></div>
@@ -69,6 +74,14 @@ else
                                         <span class="month-today-tag">Today</span>
                                     }
                                     <span class="month-houses">@(day.Houses == 0 ? "" : HousesText(day.Houses))</span>
+                                    @if (day.IsDone)
+                                    {
+                                        <span class="month-done badge badge-green">Done</span>
+                                    }
+                                    else if (day.Completed > 0)
+                                    {
+                                        <span class="month-houses">@day.Completed of @day.Houses done</span>
+                                    }
                                     @if (day.Status is { } dayStatus)
                                     {
                                         <span class="month-status badge @PlanStatuses.Css(dayStatus)">@PlanStatuses.Label(dayStatus)</span>
@@ -116,12 +129,16 @@ else
         var counts = await Visits.GetCountsAsync(from, to);
 
         // Draft and Confirmed live in a Demo-only table, so Private mode never asks for them.
-        IReadOnlySet<DateOnly> confirmed = Options.Value.Mode == AppMode.Demo
-            ? await PlanStatusRepository.GetConfirmedAsync(from, to)
-            : new HashSet<DateOnly>();
+        IReadOnlySet<DateOnly> confirmed = new HashSet<DateOnly>();
+        IReadOnlyDictionary<DateOnly, int> completed = new Dictionary<DateOnly, int>();
+        if (Options.Value.Mode == AppMode.Demo)
+        {
+            confirmed = await PlanStatusRepository.GetConfirmedAsync(from, to);
+            completed = await OutcomeRepository.GetCompletedCountsAsync(from, to);
+        }
 
         if (mine != loadNumber) return;
-        calendar = MonthCalendar.Build(showing, counts, confirmed);
+        calendar = MonthCalendar.Build(showing, counts, confirmed, completed);
     }
 
     private static string HousesText(int houses) => houses == 1 ? "1 house" : $"{houses} houses";
@@ -137,5 +154,6 @@ else
     private static string DayLabel(CalendarDay day, bool isToday) =>
         day.Date.ToString("dddd, MMMM d", CultureInfo.InvariantCulture)
         + (isToday ? ", today" : "")
-        + ", " + (day.Houses == 0 ? "no houses planned" : HousesText(day.Houses) + " planned, " + PlanStatuses.Label(day.Status ?? PlanStatus.Draft).ToLowerInvariant());
+        + ", " + (day.Houses == 0 ? "no houses planned" : HousesText(day.Houses) + " planned, " + PlanStatuses.Label(day.Status ?? PlanStatus.Draft).ToLowerInvariant()
+            + (day.IsDone ? ", all done" : day.Completed > 0 ? ", " + day.Completed + " of " + day.Houses + " done" : ""));
 }

@@ -68,6 +68,10 @@
                                     <span class="badge badge-purple" title="Placed or moved by hand">Placed by hand</span>
                                 }
                                 <div class="muted small">@c.Address</div>
+                                @if (Outcomes.TryGetValue(c.Id, out var outcome))
+                                {
+                                    <div><span class="badge @OutcomeCss(outcome)">@OutcomeRules.Label(outcome)</span></div>
+                                }
                             </td>
                             <td><span class="badge @Labels.FrequencyCss(c.Frequency)">@Labels.Frequency(c.Frequency)</span></td>
                             <td>@MinutesFor(c)</td>
@@ -81,10 +85,42 @@
                                     <button type="button" aria-label="Move @c.Name down" title="Move down"
                                             disabled="@(position == Visits.Count - 1)" @onclick="() => NudgeAsync(v, 1)">&darr;</button>
                                     <button type="button" aria-expanded="@(movingVisitId == v.Id ? "true" : "false")"
+                                            disabled="@(IsCompleted(c))" title="@(IsCompleted(c) ? "A completed stop stays where it is" : null)"
                                             @onclick="() => OpenMove(v)">Move to...</button>
+                                    <button type="button" aria-expanded="@(markingCustomerId == c.Id ? "true" : "false")"
+                                            @onclick="() => OpenMark(c)">Mark done or skipped...</button>
                                 </td>
                             }
                         </tr>
+                        @if (CanMove && markingCustomerId == c.Id)
+                        {
+                            <tr class="move-form" @key="@("mark" + v.Id)">
+                                <td></td>
+                                <td colspan="@Span">
+                                    <label>What happened
+                                        <select @bind="markChoice">
+                                            <option value="@OutcomeChoice.Completed">Completed</option>
+                                            <option value="@OutcomeChoice.Skipped">Skipped</option>
+                                            <option value="@OutcomeChoice.Clear">Not done yet</option>
+                                        </select>
+                                    </label>
+                                    @if (markChoice == OutcomeChoice.Completed)
+                                    {
+                                        <label>Actual minutes (optional)
+                                            <input type="text" inputmode="numeric" maxlength="3" size="4" @bind="markMinutes" />
+                                        </label>
+                                    }
+                                    else if (markChoice == OutcomeChoice.Skipped)
+                                    {
+                                        <label>Reason
+                                            <input type="text" maxlength="@OutcomeRules.MaxReasonLength" size="30" @bind="markReason" />
+                                        </label>
+                                    }
+                                    <button type="button" @onclick="SaveMarkAsync">Save for @c.Name</button>
+                                    <button type="button" @onclick="CloseMark">Cancel</button>
+                                </td>
+                            </tr>
+                        }
                         @if (CanMove && movingVisitId == v.Id)
                         {
                             <tr class="move-form" @key="@("move" + v.Id)">
@@ -161,6 +197,53 @@
 
     [Parameter] public EventCallback<StopMove> OnMove { get; set; }
     [Parameter] public EventCallback<StopNudge> OnNudge { get; set; }
+
+    /// <summary>What happened at each stop of this crew today, by customer id. A stop with no entry is just planned.</summary>
+    [Parameter] public IReadOnlyDictionary<int, StopOutcome> Outcomes { get; set; } = new Dictionary<int, StopOutcome>();
+
+    [Parameter] public EventCallback<OutcomeForm> OnOutcome { get; set; }
+
+    private int? markingCustomerId;
+    private OutcomeChoice markChoice = OutcomeChoice.Completed;
+    private string markMinutes = "";
+    private string markReason = "";
+
+    private bool IsCompleted(Customer customer) =>
+        Outcomes.TryGetValue(customer.Id, out var outcome) && outcome.Status == OutcomeStatus.Completed;
+
+    private static string OutcomeCss(StopOutcome outcome) => outcome.Status switch
+    {
+        OutcomeStatus.Completed => "badge-green",
+        OutcomeStatus.Skipped => "badge-amber",
+        _ => "badge-blue"
+    };
+
+    private void OpenMark(Customer customer)
+    {
+        if (markingCustomerId == customer.Id)
+        {
+            markingCustomerId = null;
+            return;
+        }
+
+        markingCustomerId = customer.Id;
+        markChoice = Outcomes.TryGetValue(customer.Id, out var current) && current.Status == OutcomeStatus.Skipped
+            ? OutcomeChoice.Skipped
+            : OutcomeChoice.Completed;
+        markMinutes = Outcomes.TryGetValue(customer.Id, out var done) && done.ActualMinutes is { } m ? m.ToString(CultureInfo.InvariantCulture) : "";
+        markReason = Outcomes.TryGetValue(customer.Id, out var skipped) ? skipped.Reason ?? "" : "";
+    }
+
+    private void CloseMark() => markingCustomerId = null;
+
+    private async Task SaveMarkAsync()
+    {
+        if (markingCustomerId is not { } customerId)
+            return;
+
+        markingCustomerId = null;
+        await OnOutcome.InvokeAsync(new OutcomeForm(Date, customerId, markChoice, markReason, markMinutes));
+    }
 
     private int? movingVisitId;
     private string moveDateText = "";
