@@ -8,6 +8,8 @@
 @inject VisitEdits Edits
 @inject IPlanStatusRepository StatusRepository
 @inject IStopMoveRepository MoveRepository
+@inject ICrewMemberRepository MemberRepository
+@inject IEmployeeRepository EmployeeRepository
 @inject EditGate Gate
 @inject NavigationManager Navigation
 
@@ -162,6 +164,13 @@ else
         <section aria-labelledby="week-panel-title">
             <h2 id="week-panel-title">@shown.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)</h2>
 
+            @if (IsDemo)
+            {
+                <CrewMembersPanel Date="shown" Crews="crewChoices" Employees="employees" Assignments="assignments"
+                                  CanEdit="@Gate.IsUnlocked" Message="@memberMessage" IsError="memberIsError"
+                                  OnChange="ChangeMemberAsync" />
+            }
+
             @if (!summary.IsPlanned)
             {
                 <div class="empty">
@@ -245,6 +254,10 @@ else
     private IReadOnlyDictionary<DateOnly, IReadOnlySet<int>> handPlaced = new Dictionary<DateOnly, IReadOnlySet<int>>();
     private string? statusMessage;
     private string? moveMessage;
+    private string? memberMessage;
+    private bool memberIsError;
+    private IReadOnlyList<Employee> employees = [];
+    private IReadOnlyList<AssignmentEntry> assignments = [];
     private IReadOnlyList<CrewInfo> crewChoices = [];
 
     // Each address starts a new load. The number says which load is the latest, so a slow answer for a week the visitor
@@ -287,7 +300,12 @@ else
         Navigation.NavigateTo(MonthCalendar.WeekLink(date));
     }
 
-    private void ShowTab(DateOnly? day) => activeDay = day;
+    private void ShowTab(DateOnly? day)
+    {
+        activeDay = day;
+        memberMessage = null;
+        moveMessage = null;
+    }
 
     // quiet: keep the screen as it is while the week is read again (after a move), instead of showing "Loading".
     private async Task LoadAsync(bool quiet = false)
@@ -303,6 +321,8 @@ else
         var colors = new Dictionary<int, string>();
         var confirmedDays = new HashSet<DateOnly>();
         IReadOnlyList<CrewInfo> choices = [];
+        IReadOnlyList<Employee> staff = [];
+        IReadOnlyList<AssignmentEntry> crewDays = [];
         IReadOnlyDictionary<DateOnly, IReadOnlySet<int>> placed = new Dictionary<DateOnly, IReadOnlySet<int>>();
         if (IsDemo)
         {
@@ -323,12 +343,16 @@ else
             var crews = await CrewRepository.GetAllAsync();
             colors = crews.ToDictionary(c => c.Id, c => c.Color);
             choices = crews;
+            staff = await EmployeeRepository.GetAllAsync();
+            crewDays = await CrewRepository.GetWeekAsync(week);
         }
 
         if (mine != loadNumber) return;
 
         crewColors = colors;
         crewChoices = choices;
+        employees = staff;
+        assignments = crewDays;
         confirmed = confirmedDays;
         handPlaced = placed;
         statusMessage = null;
@@ -445,6 +469,43 @@ else
         moveMessage = null;
         await LoadAsync(quiet: true);
     }
+
+    private async Task ChangeMemberAsync(MemberChange change)
+    {
+        if (!IsDemo)
+            return;
+
+        // The unlock runs out after a while. Check again here, on the server, right before anything is changed.
+        if (!Gate.IsUnlocked)
+        {
+            memberIsError = true;
+            memberMessage = "Changing crews is locked. Click Edit and enter the passphrase first.";
+            return;
+        }
+
+        var person = employees.FirstOrDefault(e => e.EmployeeId == change.EmployeeId);
+        var from = assignments.Where(a => a.Date == change.Date && a.EmployeeId == change.EmployeeId).Select(a => (int?)a.CrewId).FirstOrDefault();
+
+        if (!await MemberRepository.SetMemberAsync(change.Date, change.EmployeeId, change.CrewId))
+        {
+            memberIsError = true;
+            memberMessage = "That change was not saved. The person must be active and the crew must exist.";
+            return;
+        }
+
+        var name = person?.FullName ?? "That person";
+        memberIsError = false;
+        memberMessage = change.CrewId is not { } to
+            ? $"{name} was taken off {CrewNameOf(from)}."
+            : from is { } was && was != to
+                ? $"{name} moved from {CrewNameOf(was)} to {CrewNameOf(to)}."
+                : $"{name} was added to {CrewNameOf(to)}.";
+
+        // Read the week's crews again, so the totals and the Crews tab agree with what was just saved.
+        assignments = await CrewRepository.GetWeekAsync(monday);
+    }
+
+    private string CrewNameOf(int? crewId) => crewChoices.FirstOrDefault(c => c.Id == crewId)?.Name ?? "a crew";
 
     private int MinutesOf(Visit visit) =>
         visit.Customer is null
