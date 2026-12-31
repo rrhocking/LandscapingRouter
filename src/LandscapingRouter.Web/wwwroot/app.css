@@ -116,6 +116,7 @@ main { max-width: 1100px; margin: 1.25rem auto; padding: 0 1rem; min-height: 60v
 }
 .cell-minutes { width: 5rem; }
 .cell-notes { width: 100%; min-width: 10rem; }
+.cell-input[readonly] { background: #f1f4f2; color: var(--muted); cursor: default; }
 .cell-input.edited { background: #fffbe6; border-color: #d4a017; } /* changed here, not saved */
 .route-depot td { padding-top: .6rem; }
 .route-next td { font-size: .9rem; color: var(--muted); }
