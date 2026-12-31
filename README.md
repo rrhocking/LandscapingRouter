@@ -70,8 +70,18 @@ and shows road distance and drive time.
 
 - **Month plan** (the home page): the month at a glance, Monday to Saturday, with the number of houses planned each day
   and for each week. **Previous month**, **Next month** and **This month** move around, and today is highlighted.
-  Clicking a day opens its Day plan, and clicking a week opens the Day plan for that week's Monday. It only reads data.
-- **Day plan** (`/day`, or `/day/2026-12-28` for a given date): stops, on-site time and driving distance for a day, with the route on a street map (OpenStreetMap tiles, drawn by Leaflet).
+  Clicking a week opens its Week plan, and clicking a day opens that day's tab. It only reads data.
+- **Week plan** (`/week`, or `/week/2026-12-28` for the week of a date): an **Overview** tab and a tab for each day,
+  Monday to Saturday. The Overview shows each day's houses, time on site and crews, and the week's total. A day's tab shows
+  every crew working that day as its own card: the ordered stops, time on site, driving (by road when road routing is on),
+  optional written directions, and the street map. A day with nothing planned says **Not planned yet**, so a week can be
+  planned one day at a time. A day's road routes are requested only when its tab is opened, so the page stays inside the
+  road routing limits. Times and notes include any changes saved on the Day plan. It only reads data.
+  The Demo plans each day across three crews: the day's houses are put in order by compass direction around the depot
+  and cut into three neighbourhoods with about the same time on site (`CrewSplitter`).
+- **Day plan** (`/day`, or `/day/2026-12-28` for a given date; `?crew=2` opens one crew). When several crews work the
+  day, buttons at the top pick which crew's route is shown, and its stops, time, distance, map and printed sheet are for
+  that crew: stops, on-site time and driving distance for a day, with the route on a street map (OpenStreetMap tiles, drawn by Leaflet).
   The map loads Leaflet from a CDN with an integrity hash and tiles from OpenStreetMap, so an outside server
   sees which area is viewed. It is on by default; set `App:ShowStreetMap` to `false` to turn it off.
   The **Print day plan** button prints a plain route sheet (stops in order, address, time on site, miles from the
@@ -148,7 +158,7 @@ flowchart LR
 - **Every merge to `main`** runs the *Deploy demo* workflow: it tests, publishes the Web project, and deploys the
   public demo to Azure App Service. It signs in to Azure with a short-lived token (OpenID Connect), so no password
   is stored in GitHub.
-- **A smoke test** then checks `/health`, the Month plan page, the Day plan page and the Customers page. The last three read the database.
+- **A smoke test** then checks `/health`, the Month plan, Week plan and Day plan pages and the Customers page. The last four read the database.
 - **If the smoke test fails,** the workflow redeploys the last good package, checks it again, and leaves the run
   red so the failed release is not missed.
 - Only the Demo is deployed this way. Private mode, with real data, is not part of this pipeline.

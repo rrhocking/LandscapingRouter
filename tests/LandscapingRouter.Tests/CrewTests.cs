@@ -312,14 +312,18 @@ public sealed class CrewStorageTests : IDisposable
         var second = crews[1];
 
         var visitsBefore = await CountVisitsAsync(sp);
-        Assert.True(visitsBefore > 0);
+        var firstBefore = await CountVisitsAsync(sp, first.Id);
+        var secondBefore = await CountVisitsAsync(sp, second.Id);
+        Assert.True(firstBefore > 0);        // the demo plans every day across several crews
+        Assert.True(secondBefore > 0);
 
         Assert.Equal(CrewDeleteResult.Deleted, await repo.DeleteAsync(first.Id));
 
         var after = await repo.GetAllAsync();
         Assert.DoesNotContain(after, c => c.Id == first.Id);
         Assert.Equal(visitsBefore, await CountVisitsAsync(sp));                          // nothing lost
-        Assert.Equal(visitsBefore, await CountVisitsAsync(sp, second.Id));              // moved to the oldest remaining crew
+        Assert.Equal(firstBefore + secondBefore, await CountVisitsAsync(sp, second.Id)); // moved to the oldest remaining crew
+        await AssertStopNumbersAreUniquePerDayAsync(sp, second.Id);
         Assert.DoesNotContain(await repo.GetWeekAsync(SeededMonday), a => a.CrewId == first.Id);
         Assert.DoesNotContain(await sp.GetRequiredService<IEmployeeRepository>().GetAllAsync(), e => e.CrewId == first.Id);
     }
@@ -435,6 +439,16 @@ public sealed class CrewStorageTests : IDisposable
 
         Assert.Empty(await repo.GetWeekAsync(SeededMonday));
         Assert.NotEmpty(await repo.GetWeekAsync(SeededMonday.AddDays(7)));
+    }
+
+    // On any one day a crew's stops are numbered 1, 2, 3 ... with no repeats.
+    private static async Task AssertStopNumbersAreUniquePerDayAsync(ServiceProvider sp, int crewId)
+    {
+        await using var db = await sp.GetRequiredService<IDbContextFactory<RoutingDbContext>>().CreateDbContextAsync();
+        var visits = await db.Visits.AsNoTracking().Where(v => v.CrewId == crewId).ToListAsync();
+
+        foreach (var day in visits.GroupBy(v => v.Date))
+            Assert.Equal(Enumerable.Range(1, day.Count()).ToArray(), day.Select(v => v.Sequence).OrderBy(n => n).ToArray());
     }
 
     private static async Task<int> CountVisitsAsync(ServiceProvider sp, int? crewId = null)

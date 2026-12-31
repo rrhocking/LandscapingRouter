@@ -7,7 +7,7 @@
 <h1>Month plan</h1>
 
 <p class="muted">
-    The month at a glance: how many houses are planned each day. Click a day, or a week, to open its Day plan.
+    The month at a glance: how many houses are planned each day. Click a week to open its Week plan, or a day to open that day's tab.
 </p>
 
 <div class="toolbar" role="group" aria-label="Choose a month">
@@ -44,7 +44,7 @@ else
                 {
                     <tr>
                         <th scope="row" class="month-week">
-                            <a href="@MonthCalendar.DayLink(week.Monday)"
+                            <a href="@MonthCalendar.WeekLink(week.Monday)"
                                aria-label="@WeekLabel(week)">
                                 @week.Monday.ToString("MMM d", CultureInfo.InvariantCulture)
                             </a>
@@ -54,7 +54,7 @@ else
                         {
                             var isToday = day.Date == today;
                             <td class="@DayCss(day, isToday)">
-                                <a href="@MonthCalendar.DayLink(day.Date)"
+                                <a href="@MonthCalendar.WeekDayLink(day.Date)"
                                    aria-label="@DayLabel(day, isToday)"
                                    aria-current="@(isToday ? "date" : null)">
                                     <span class="month-day-number">@day.Date.Day</span>

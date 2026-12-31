@@ -20,6 +20,9 @@ public interface IVisitRepository
 {
     Task<IReadOnlyList<Visit>> GetForDateAsync(DateOnly date, CancellationToken ct = default);
 
+    /// <summary>Every visit from <paramref name="from"/> to <paramref name="to"/>, both included, with its customer and crew, by date, crew and stop order.</summary>
+    Task<IReadOnlyList<Visit>> GetForRangeAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
+
     /// <summary>
     /// How many houses are planned on each date from <paramref name="from"/> to <paramref name="to"/>, both included.
     /// A date with no houses is not in the result. One database query covers the whole range, and each number is the
@@ -32,6 +35,9 @@ public interface ISavedEditRepository
 {
     /// <summary>The saved time and note changes for one day, in customer id order.</summary>
     Task<IReadOnlyList<SavedEdit>> GetAsync(DateOnly date, CancellationToken ct = default);
+
+    /// <summary>The saved changes for every day from <paramref name="from"/> to <paramref name="to"/>, both included. Days with none are missing.</summary>
+    Task<IReadOnlyDictionary<DateOnly, IReadOnlyList<SavedEdit>>> GetRangeAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
 
     /// <summary>
     /// Replaces everything saved for one day with <paramref name="edits"/> (an empty list removes it). The edits are

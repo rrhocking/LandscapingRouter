@@ -1,0 +1,196 @@
+@implements IDisposable
+@inject IOptions<AppOptions> Options
+@inject IRoadRouter RoadRouter
+@inject VisitEdits Edits
+
+@* One crew's route for one day: its ordered stops, the time and driving, the written directions and the street map.
+   The week page shows one of these for each crew on the day tab that is open. The road route is asked for only
+   when this card is on screen, so tabs that are never opened never use up any road routing requests.
+   Times and notes shown here include any changes made on the Day plan page. Everything is written with normal Razor
+   output, which HTML-encodes it. *@
+
+<section class="card crew-card" aria-labelledby="@headingId">
+    <div class="card-head">
+        <h3 id="@headingId"><span class="swatch swatch-@Color" aria-hidden="true"></span> @CrewName</h3>
+        <a href="@EditLink">Edit times and notes</a>
+    </div>
+
+    <p class="muted">@Summary</p>
+
+    <label class="@(road?.HasDirections == true ? null : "muted")"
+           title="@(road?.HasDirections == true ? null : "Needs road routing to be on")">
+        <input type="checkbox" @bind="showDirections" disabled="@(road?.HasDirections != true)" />
+        Written directions
+    </label>
+
+    <div class="two-col">
+        <div class="table-wrap">
+            <table>
+                <caption class="visually-hidden">Stops for @CrewName in route order</caption>
+                <thead>
+                    <tr><th scope="col">#</th><th scope="col">Customer</th><th scope="col">How often</th><th scope="col">Time (min)</th><th scope="col">Notes</th></tr>
+                </thead>
+                <tbody>
+                    @{
+                        IReadOnlyList<DirectionsLeg> directions = DirectionsOn
+                            ? DayDirections.Build(Options.Value.Depot, stops, road)
+                            : Array.Empty<DirectionsLeg>();
+                        var legNumber = 0;
+                    }
+                    @if (DirectionsOn && directions.Count > 0)
+                    {
+                        <tr class="route-depot">
+                            <td></td>
+                            <td colspan="4"><strong>Start at the depot</strong></td>
+                        </tr>
+                        <tr class="route-next">
+                            <td></td>
+                            <td colspan="4"><NextStopDetails Leg="directions[0]" ShowDirections="true" Foldable="true" /></td>
+                        </tr>
+                    }
+                    @foreach (var v in Visits)
+                    {
+                        if (v.Customer is not { } c)
+                        {
+                            continue;
+                        }
+
+                        <tr>
+                            <td>@v.Sequence</td>
+                            <td>
+                                <strong>@c.Name</strong>
+                                <div class="muted small">@c.Address</div>
+                            </td>
+                            <td><span class="badge @Labels.FrequencyCss(c.Frequency)">@Labels.Frequency(c.Frequency)</span></td>
+                            <td>@MinutesFor(c)</td>
+                            <td>@Edits.Notes(Date, c)</td>
+                        </tr>
+
+                        legNumber++;
+                        if (DirectionsOn && legNumber < directions.Count)
+                        {
+                            <tr class="route-next">
+                                <td></td>
+                                <td colspan="4"><NextStopDetails Leg="directions[legNumber]" ShowDirections="true" Foldable="true" /></td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div>
+            @if (Options.Value.ShowStreetMap)
+            {
+                <StreetMap Depot="Options.Value.Depot" Visits="Visits" Road="road" />
+            }
+            else
+            {
+                <p class="muted">The street map is switched off. It can be turned on in the app settings.</p>
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public DateOnly Date { get; set; }
+    [Parameter, EditorRequired] public int CrewId { get; set; }
+    [Parameter, EditorRequired] public string CrewName { get; set; } = "";
+
+    /// <summary>A key from the fixed colour list, never free text. It only picks a CSS class.</summary>
+    [Parameter] public string Color { get; set; } = CrewColors.Default;
+
+    /// <summary>This crew's visits for the day in stop order. The caller keeps the same list between renders.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<Visit> Visits { get; set; } = [];
+
+    private readonly string headingId = "crew-" + Guid.NewGuid().ToString("N")[..8];
+
+    private bool showDirections;
+    private bool DirectionsOn => showDirections && road?.HasDirections == true;
+
+    private IReadOnlyList<Visit>? loadedFor;
+    private List<Customer> stops = [];
+    private List<GeoPoint> locations = [];
+    private RoadRoute? road;
+    private CancellationTokenSource? lookup;
+    private int serviceMinutes;
+    private double miles;
+
+    // For example: "10 stops, 5 h 40 min on site, 31.2 mi driving by road, round trip, 1 h 5 min drive time".
+    private string Summary
+    {
+        get
+        {
+            var stopsText = Visits.Count == 1 ? "1 stop" : $"{Visits.Count} stops";
+            var distance = miles.ToString("0.0", CultureInfo.InvariantCulture);
+            var how = road is null ? "driving (straight line, round trip)" : "driving by road, round trip";
+            var drive = road is null ? "" : ", " + Labels.Duration((int)Math.Round(road.TotalMinutes)) + " drive time";
+            return stopsText + ", " + Labels.Duration(serviceMinutes) + " on site, " + distance + " mi " + how + drive;
+        }
+    }
+
+    private string EditLink => MonthCalendar.DayLink(Date) + "?crew=" + CrewId.ToString(CultureInfo.InvariantCulture);
+
+    protected override void OnParametersSet()
+    {
+        // The stops only change when the caller hands over a different list, so the road lookup runs once for each.
+        if (ReferenceEquals(Visits, loadedFor)) return;
+        loadedFor = Visits;
+
+        CancelLookup();
+        road = null;
+        stops = Visits.Where(v => v.Customer is not null).Select(v => v.Customer!).ToList();
+        locations = stops.Select(c => c.Location).ToList();
+        serviceMinutes = stops.Sum(c => MinutesFor(c));
+        UpdateMiles();
+
+        lookup = new CancellationTokenSource();
+        _ = LoadRoadAsync(locations, lookup.Token);
+    }
+
+    private int MinutesFor(Customer customer) =>
+        Edits.Minutes(Date, customer.Id, ServiceTime.MinutesFor(customer, Date, Options.Value.Mode));
+
+    private async Task LoadRoadAsync(List<GeoPoint> forStops, CancellationToken ct)
+    {
+        if (forStops.Count == 0) return;
+
+        try
+        {
+            var depot = Options.Value.Depot;
+            var waypoints = new List<GeoPoint>(forStops.Count + 2) { depot };
+            waypoints.AddRange(forStops);
+            waypoints.Add(depot);
+
+            var found = await RoadRouter.GetRouteAsync(waypoints, ct);
+
+            // Ignore the answer if the card was closed, or given other stops, while it was on its way.
+            if (found is null || ct.IsCancellationRequested || !ReferenceEquals(forStops, locations) || !found.FitsStops(forStops.Count))
+                return;
+
+            road = found;
+            UpdateMiles();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException)
+        {
+            // The tab was closed or the week changed.
+        }
+        catch (Exception)
+        {
+            // Road routing is a bonus. Whatever went wrong, the card already shows straight-line numbers.
+        }
+    }
+
+    // Road distance when a road route for these stops exists, straight-line distance otherwise.
+    private void UpdateMiles() =>
+        miles = RouteMetrics.KmToMiles(RouteMetrics.LegsKm(Options.Value.Depot, locations, road).Sum());
+
+    private void CancelLookup()
+    {
+        lookup?.Cancel();
+        lookup = null;
+    }
+
+    public void Dispose() => CancelLookup();
+}

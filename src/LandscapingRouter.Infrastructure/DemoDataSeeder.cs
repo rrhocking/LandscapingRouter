@@ -64,7 +64,7 @@ public sealed class DemoDataSeeder(
         await db.SaveChangesAsync(ct); // saves first, so the database assigns the ids the visits need
 
         for (var week = 0; week < 4; week++)
-            db.Visits.AddRange(planner.PlanWeek(monday.AddDays(7 * week), customers, crew, depot));
+            db.Visits.AddRange(planner.PlanWeek(monday.AddDays(7 * week), customers, [crew, crew2, crew3], depot));
 
         var employees = BuildEmployees(crew.Id);
         db.Employees.AddRange(employees);

@@ -89,6 +89,14 @@ public static class MonthCalendar
     public static string DayLink(DateOnly date) =>
         "day/" + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
+    /// <summary>The address of the week page for the week that holds a date (Sunday belongs to the week before it).</summary>
+    public static string WeekLink(DateOnly date) =>
+        "week/" + WeekRules.MondayOf(date).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>The address of the week page opened on one day's tab.</summary>
+    public static string WeekDayLink(DateOnly date) =>
+        WeekLink(date) + "?day=" + date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
     /// <summary>
     /// Reads a date from the address of the Day plan page. Anything that is not a real date written yyyy-MM-dd, or that
     /// falls outside the years the calendar covers, gives null, so a made-up address can never push the page into an
@@ -99,6 +107,9 @@ public static class MonthCalendar
         if (!DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
             return null;
 
-        return date >= FirstMonth && date < LastMonth.AddMonths(1) ? date : null;
+        return IsCovered(date) ? date : null;
     }
+
+    /// <summary>Whether a date falls in the years the calendar covers (January 2000 to December 2100).</summary>
+    public static bool IsCovered(DateOnly date) => date >= FirstMonth && date < LastMonth.AddMonths(1);
 }

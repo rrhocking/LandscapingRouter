@@ -46,6 +46,21 @@ else if (visits.Count == 0)
 }
 else
 {
+    @if (crewOptions.Count > 1)
+    {
+        <div class="toolbar no-print" role="group" aria-label="Choose a crew">
+            @foreach (var option in crewOptions)
+            {
+                <button type="button" class="crew-pick @(option.CrewId == selectedCrewId ? "active" : "")"
+                        aria-pressed="@(option.CrewId == selectedCrewId ? "true" : "false")"
+                        @onclick="() => SelectCrew(option.CrewId)">
+                    @option.Name (@option.Houses)
+                </button>
+            }
+            <span class="muted">@dayVisits.Count houses in all, across @crewOptions.Count crews</span>
+        </div>
+    }
+
     @if (IsDemo)
     {
         <div class="no-print">
@@ -207,6 +222,17 @@ else
     // in the years the calendar covers, the page opens on today.
     [Parameter] public string? DateText { get; set; }
 
+    // Opens the day on one crew's route (/day/2026-12-28?crew=2). A crew that has no stops that day is ignored.
+    [Parameter, SupplyParameterFromQuery(Name = "crew")] public int? CrewParam { get; set; }
+
+    // A day can have several crews working. The page shows one crew's route at a time, because each crew drives its own route.
+    private sealed record CrewOption(int CrewId, string Name, int Houses);
+
+    private IReadOnlyList<Visit> dayVisits = [];
+    private IReadOnlyList<CrewOption> crewOptions = [];
+    private int? wantedCrewId;
+    private int selectedCrewId;
+
     // Saving is a Demo-only feature, behind the same passphrase unlock as the Employees, Crews and Customers pages.
     // (A Private database has no migrations yet, so a new table cannot be added to it safely.)
     private bool IsDemo => Options.Value.Mode == AppMode.Demo;
@@ -246,10 +272,12 @@ else
     // menu's Day plan link while looking at another day).
     protected override async Task OnParametersSetAsync()
     {
-        if (loadedFor == DateText) return;
+        var key = DateText + "|" + CrewParam;
+        if (loadedFor == key) return;
 
-        loadedFor = DateText;
+        loadedFor = key;
         date = MonthCalendar.ParseDay(DateText) ?? Today();
+        wantedCrewId = CrewParam;
         await LoadAsync();
     }
 
@@ -298,13 +326,41 @@ else
                 Edits.Replace(day, savedForDay);
         }
 
-        serviceMinutes = loaded.Sum(v => v.Customer is null ? 0 : MinutesFor(v.Customer));
-        stopLocations = loaded.Where(v => v.Customer is not null).Select(v => v.Customer!.Location).ToList();
+        dayVisits = loaded;
+        crewOptions = loaded
+            .GroupBy(v => v.CrewId)
+            .OrderBy(g => g.Key)
+            .Select(g => new CrewOption(g.Key, g.First().Crew?.Name ?? $"Crew {g.Key}", g.Count()))
+            .ToList();
+
+        // Keep the crew the visitor was looking at when it works that day, otherwise start with the first crew.
+        selectedCrewId = crewOptions.Any(o => o.CrewId == wantedCrewId) ? wantedCrewId!.Value : crewOptions.FirstOrDefault()?.CrewId ?? 0;
+
+        ShowSelectedCrew();
+    }
+
+    private void SelectCrew(int crewId)
+    {
+        wantedCrewId = crewId;
+        selectedCrewId = crewId;
+        ShowSelectedCrew();
+    }
+
+    // Shows the chosen crew's stops, with their own time, distance and road route. Edits are kept for the whole day.
+    private void ShowSelectedCrew()
+    {
+        CancelRoadLookup();
+        road = null;
+
+        var shown = dayVisits.Where(v => v.CrewId == selectedCrewId).OrderBy(v => v.Sequence).ToList();
+
+        serviceMinutes = shown.Sum(v => v.Customer is null ? 0 : MinutesFor(v.Customer));
+        stopLocations = shown.Where(v => v.Customer is not null).Select(v => v.Customer!.Location).ToList();
         UpdateMiles();
 
-        visits = loaded;
+        visits = shown;
 
-        // The day shows at once with straight-line distances. Road distances replace them if the routing service
+        // The route shows at once with straight-line distances. Road distances replace them if the routing service
         // answers; if it is off, slow or out of quota, the straight-line numbers simply stay.
         roadLookup = new CancellationTokenSource();
         _ = LoadRoadAsync(stopLocations, roadLookup.Token);

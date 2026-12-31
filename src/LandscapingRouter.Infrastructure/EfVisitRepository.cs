@@ -18,6 +18,18 @@ public sealed class EfVisitRepository(IDbContextFactory<RoutingDbContext> factor
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<Visit>> GetForRangeAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        return await db.Visits
+            .AsNoTracking()
+            .Include(v => v.Customer)
+            .Include(v => v.Crew)
+            .Where(v => v.Date >= from && v.Date <= to)
+            .OrderBy(v => v.Date).ThenBy(v => v.CrewId).ThenBy(v => v.Sequence)
+            .ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyDictionary<DateOnly, int>> GetCountsAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);

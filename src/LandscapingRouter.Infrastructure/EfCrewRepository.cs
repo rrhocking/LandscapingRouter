@@ -77,7 +77,24 @@ public sealed class EfCrewRepository(IDbContextFactory<RoutingDbContext> factory
             return CrewDeleteResult.LastCrew;
 
         // Visits must always belong to a crew, so they go to the oldest remaining one before this crew is removed.
-        await db.Visits.Where(v => v.CrewId == crewId).ExecuteUpdateAsync(s => s.SetProperty(v => v.CrewId, heir.Value), ct);
+        // On a day when both crews had stops, the moved stops are added after the heir's own, in their old order, so
+        // the day's stop numbers stay 1, 2, 3 ... without repeats.
+        var moving = await db.Visits.Where(v => v.CrewId == crewId).OrderBy(v => v.Date).ThenBy(v => v.Sequence).ToListAsync(ct);
+        var heirLast = (await db.Visits.Where(v => v.CrewId == heir.Value).Select(v => new { v.Date, v.Sequence }).ToListAsync(ct))
+            .GroupBy(v => v.Date)
+            .ToDictionary(g => g.Key, g => g.Max(v => v.Sequence));
+
+        foreach (var day in moving.GroupBy(v => v.Date))
+        {
+            var last = heirLast.GetValueOrDefault(day.Key);
+            foreach (var visit in day)
+            {
+                visit.CrewId = heir.Value;
+                visit.Sequence = ++last;
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
         await db.Employees.Where(e => e.CrewId == crewId).ExecuteUpdateAsync(s => s.SetProperty(e => e.CrewId, (int?)null), ct);
         await db.CrewAssignments.Where(a => a.CrewId == crewId).ExecuteDeleteAsync(ct);
         await db.CrewProfiles.Where(p => p.CrewId == crewId).ExecuteDeleteAsync(ct);

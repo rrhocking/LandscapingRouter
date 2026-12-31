@@ -17,6 +17,20 @@ public sealed class EfSavedEditRepository(IDbContextFactory<RoutingDbContext> fa
             .ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyDictionary<DateOnly, IReadOnlyList<SavedEdit>>> GetRangeAsync(DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var rows = await db.SavedVisitEdits
+            .AsNoTracking()
+            .Where(x => x.Date >= from && x.Date <= to)
+            .OrderBy(x => x.Date).ThenBy(x => x.CustomerId)
+            .ToListAsync(ct);
+
+        return rows
+            .GroupBy(x => x.Date)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<SavedEdit>)g.Select(x => new SavedEdit(x.CustomerId, x.Minutes, x.Notes)).ToList());
+    }
+
     public async Task<bool> ReplaceAsync(DateOnly date, IReadOnlyList<SavedEdit> edits, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
