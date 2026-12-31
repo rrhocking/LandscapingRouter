@@ -209,6 +209,14 @@ tbody tr:hover { background: var(--green-50); }
 }
 .sm-depot { width: 18px; height: 18px; border-radius: 3px; background: #b45309; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
 
+/* Print, text, email and copy buttons */
+.share-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .75rem 0; }
+.button-link {
+    display: inline-block; padding: .5rem .9rem; border: 1px solid var(--green-700); border-radius: 8px;
+    background: #fff; color: var(--green-700); font: inherit; text-decoration: none;
+}
+.button-link:hover { background: var(--green-100); }
+
 /* Printing: the screen is replaced by a plain black-and-white route sheet the crew can carry.
    The sheet is hidden on screen and everything else is hidden on paper. */
 .print-sheet { display: none; }
@@ -239,6 +247,9 @@ tbody tr:hover { background: var(--green-50); }
     .print-steps { margin: .25rem 0 0; padding-left: 1.2rem; }
     .print-steps li { margin: 0; }
     .print-steps-none { font-style: italic; }
+    .print-day { break-before: page; }
+    .print-day:first-of-type { break-before: auto; } /* the week's first day follows the title */
+    .print-crew { color: #000; font-size: 13pt; margin: .75rem 0 .25rem; break-after: avoid; }
     .sheet-check { display: inline-block; width: 16px; height: 16px; border: 2px solid #000; }
 }
 

@@ -77,6 +77,11 @@ and shows road distance and drive time.
   optional written directions, and the street map. A day with nothing planned says **Not planned yet**, so a week can be
   planned one day at a time. A day's road routes are requested only when its tab is opened, so the page stays inside the
   road routing limits. Times and notes include any changes saved on the Day plan. It only reads data.
+  The Overview tab and each planned day tab have **Print**, **Text**, **Email** and **Copy text** buttons. Print shows
+  a plain black-and-white sheet (the whole week, or the one day; Save as PDF works from the print dialog). Text and Email
+  open the phone's own text or mail app with the schedule already typed in, and Copy puts the same text on the
+  clipboard. The text has only each crew's name and its stops in order with address, time on site and notes, the same
+  as the screen. Nothing is sent by the server, and there are no accounts or keys.
   The Demo plans each day across three crews: the day's houses are put in order by compass direction around the depot
   and cut into three neighbourhoods with about the same time on site (`CrewSplitter`).
 - **Day plan** (`/day`, or `/day/2026-12-28` for a given date; `?crew=2` opens one crew). When several crews work the

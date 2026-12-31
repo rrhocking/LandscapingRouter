@@ -1,0 +1,61 @@
+@* A plain, black-and-white sheet of one day or the whole week for printing. It is hidden on screen and only shown when
+   the page is printed (see the @media print rules in app.css). Everything is written with normal Razor output, which
+   HTML-encodes it, so a customer name, address or note containing & < > or a quote prints as it was typed and can
+   never inject markup into the page. *@
+
+<section class="print-sheet" aria-label="Printable schedule">
+    <h1>@Title</h1>
+    @if (IsDemo)
+    {
+        <p class="print-demo">Demo data: every customer and address here is made up.</p>
+    }
+
+    @foreach (var day in Days)
+    {
+        <div class="print-day">
+            <p class="print-date">@day.Date.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)</p>
+            @if (!day.IsPlanned)
+            {
+                <p>Not planned yet.</p>
+            }
+            else
+            {
+                @foreach (var crew in day.Crews.Where(c => c.Stops.Count > 0))
+                {
+                    <h2 class="print-crew">@crew.Name</h2>
+                    <table class="print-table">
+                        <caption class="visually-hidden">Stops for @crew.Name in route order</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">#</th>
+                                <th scope="col">Customer and address</th>
+                                <th scope="col">Time on site</th>
+                                <th scope="col">Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var stop in crew.Stops.OrderBy(s => s.Number))
+                            {
+                                <tr>
+                                    <td>@stop.Number</td>
+                                    <td>
+                                        <strong>@stop.Name</strong>
+                                        <div>@stop.Address</div>
+                                    </td>
+                                    <td>@Labels.Duration(stop.Minutes)</td>
+                                    <td>@stop.Notes</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<ShareDay> Days { get; set; } = [];
+    [Parameter] public bool IsDemo { get; set; }
+}
