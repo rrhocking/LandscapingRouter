@@ -98,6 +98,14 @@ and shows road distance and drive time.
   **Remove** a person or **Add** one from a list of active employees. A person is on only one crew each day, so adding
   someone who is already on another crew moves them, and a message says so. It is the same data as the week grid on the
   Crews tab, so a change in one shows in the other.
+  **Plan helper** (Demo, behind the passphrase unlock): **Propose week** and, on each day tab, **Propose this day** fill the
+  days that have nothing planned, so a single day can be planned on its own. They follow each customer's How often and
+  preferred day (a customer is due once, so nobody is planned twice), split each day's houses between the crews by area with
+  about equal time on site, put each crew's stops in driving order, and, for days with nobody on the crews yet, suggest
+  who works on which crew: only active people who are available that weekday, one crew each, never more than a crew's size.
+  A crew's day over 9 hours on site is flagged **Long day** (a flag, never a block). **Re-propose keeping my changes**
+  plans the days again but leaves stops you placed by hand where you put them, and never changes confirmed days. The same
+  input always gives the same proposal.
   The Demo plans each day across three crews: the day's houses are put in order by compass direction around the depot
   and cut into three neighbourhoods with about the same time on site (`CrewSplitter`).
 - **Day plan** (`/day`, or `/day/2026-12-28` for a given date; `?crew=2` opens one crew). When several crews work the
