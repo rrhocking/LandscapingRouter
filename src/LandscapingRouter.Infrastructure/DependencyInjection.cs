@@ -60,6 +60,9 @@ public static class DependencyInjection
         services.AddScoped<IPlanStatusRepository, EfPlanStatusRepository>();
         services.AddScoped<IStopMoveRepository, EfStopMoveRepository>();
         services.AddScoped<ICrewMemberRepository, EfCrewMemberRepository>();
+        services.AddScoped<IProposalWriter, EfProposalWriter>();
+        services.AddSingleton<ProposalEngine>();
+        services.AddScoped<ProposalService>();
         services.AddSingleton<IRouteSolver, NearestNeighborRouteSolver>();
         AddRoadRouting(services, config, mode);
         services.AddSingleton<WeekPlanner>();

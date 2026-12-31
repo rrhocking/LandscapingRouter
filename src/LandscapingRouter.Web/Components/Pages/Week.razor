@@ -10,6 +10,7 @@
 @inject IStopMoveRepository MoveRepository
 @inject ICrewMemberRepository MemberRepository
 @inject IEmployeeRepository EmployeeRepository
+@inject ProposalService Proposals
 @inject EditGate Gate
 @inject NavigationManager Navigation
 
@@ -58,6 +59,22 @@ else
                     <span class="muted small">Locked: click Edit to confirm days.</span>
                 }
             </EditLockBar>
+        </section>
+
+        <section class="week-status" aria-label="Plan helper">
+            <p>
+                <strong>Plan helper:</strong>
+                <button type="button" @onclick="() => ProposeAsync(null, ProposalMode.FillEmptyDays)" disabled="@(!Gate.IsUnlocked)">Propose week</button>
+                <button type="button" @onclick="() => ProposeAsync(null, ProposalMode.KeepMyChanges)" disabled="@(!Gate.IsUnlocked)">Re-propose keeping my changes</button>
+            </p>
+            <p class="muted small">
+                <strong>Propose week</strong> fills the days that have nothing planned and leaves planned days alone.
+                <strong>Re-propose</strong> plans the days again but keeps stops you placed by hand where you put them. Confirmed days are never changed.
+            </p>
+            @if (proposalMessage is not null)
+            {
+                <p role="status" class="@(proposalFailed ? "error" : "badge badge-green")">@proposalMessage</p>
+            }
         </section>
     }
 
@@ -114,7 +131,7 @@ else
                                         {
                                             <span class="crew-share">
                                                 <span class="swatch swatch-@ColorOf(share.CrewId)" aria-hidden="true"></span>
-                                                @share.CrewName: @HousesText(share.Houses), @Labels.Duration(share.Minutes)
+                                                @share.CrewName: @HousesText(share.Houses), @(Labels.Duration(share.Minutes) + (ProposalRules.IsLongDay(share.Minutes) ? " (long day)" : ""))
                                             </span>
                                         }
                                     </td>
@@ -166,6 +183,15 @@ else
 
             @if (IsDemo)
             {
+                <p>
+                    <button type="button" @onclick="() => ProposeAsync(shown, ProposalMode.FillEmptyDays)" disabled="@(!Gate.IsUnlocked)">Propose this day</button>
+                    <button type="button" @onclick="() => ProposeAsync(shown, ProposalMode.KeepMyChanges)" disabled="@(!Gate.IsUnlocked)">Re-propose this day keeping my changes</button>
+                </p>
+                @if (proposalMessage is not null)
+                {
+                    <p role="status" class="@(proposalFailed ? "error" : "badge badge-green")">@proposalMessage</p>
+                }
+
                 <CrewMembersPanel Date="shown" Crews="crewChoices" Employees="employees" Assignments="assignments"
                                   CanEdit="@Gate.IsUnlocked" Message="@memberMessage" IsError="memberIsError"
                                   OnChange="ChangeMemberAsync" />
@@ -255,6 +281,8 @@ else
     private string? statusMessage;
     private string? moveMessage;
     private string? memberMessage;
+    private string? proposalMessage;
+    private bool proposalFailed;
     private bool memberIsError;
     private IReadOnlyList<Employee> employees = [];
     private IReadOnlyList<AssignmentEntry> assignments = [];
@@ -305,6 +333,7 @@ else
         activeDay = day;
         memberMessage = null;
         moveMessage = null;
+        proposalMessage = null;
     }
 
     // quiet: keep the screen as it is while the week is read again (after a move), instead of showing "Loading".
@@ -384,6 +413,7 @@ else
     {
         statusMessage = null;
         moveMessage = null;
+        proposalMessage = null;
     }
 
     private Task ConfirmWeekAsync() => SetDaysAsync(PlannedDays.Select(d => d.Date).ToList(), true);
@@ -468,6 +498,36 @@ else
 
         moveMessage = null;
         await LoadAsync(quiet: true);
+    }
+
+    private async Task ProposeAsync(DateOnly? day, ProposalMode mode)
+    {
+        if (!IsDemo)
+            return;
+
+        // The unlock runs out after a while. Check again here, on the server, right before anything is changed.
+        if (!Gate.IsUnlocked)
+        {
+            proposalFailed = true;
+            proposalMessage = "Proposing is locked. Click Edit and enter the passphrase first.";
+            return;
+        }
+
+        var result = await Proposals.ProposeAsync(new ProposalRequest(monday, day, mode), Options.Value.Depot);
+        proposalFailed = !result.Success;
+        proposalMessage = result.Message;
+        if (!result.Success)
+            return;
+
+        await LoadAsync(quiet: true);
+
+        // A stop that is no longer on its day takes its unsaved time and note changes with it.
+        foreach (var changed in result.ChangedDays)
+        {
+            var onDay = GroupsFor(changed).SelectMany(g => g.Visits).Select(v => v.CustomerId).ToHashSet();
+            foreach (var edit in Edits.Export(changed).Where(e => !onDay.Contains(e.CustomerId)).ToList())
+                Edits.Remove(changed, edit.CustomerId);
+        }
     }
 
     private async Task ChangeMemberAsync(MemberChange change)

@@ -16,6 +16,10 @@
     </div>
 
     <p class="muted">@Summary</p>
+    @if (ProposalRules.IsLongDay(serviceMinutes))
+    {
+        <p><span class="badge badge-amber">Long day: over 9 hours on site</span></p>
+    }
 
     <label class="@(road?.HasDirections == true ? null : "muted")"
            title="@(road?.HasDirections == true ? null : "Needs road routing to be on")">
