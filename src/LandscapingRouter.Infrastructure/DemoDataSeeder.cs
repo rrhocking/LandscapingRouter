@@ -75,6 +75,17 @@ public sealed class DemoDataSeeder(
 
         await db.SaveChangesAsync(ct);
 
+        // One sample stop is marked as placed by hand, so the marker can be seen on the Week plan (Crew 2, first day of the first week).
+        var sampleStop = db.Visits.Local
+            .Where(v => v.CrewId == crew2.Id)
+            .OrderBy(v => v.Date).ThenBy(v => v.Sequence)
+            .FirstOrDefault();
+        if (sampleStop is not null)
+        {
+            db.HandPlacedStops.Add(new HandPlacedStop { Date = sampleStop.Date, CustomerId = sampleStop.CustomerId });
+            await db.SaveChangesAsync(ct);
+        }
+
         // The employees now have ids, so this and next week's crews can be filled in.
         db.CrewAssignments.AddRange(BuildAssignments(monday, [crew, crew2, crew3], employees));
         await db.SaveChangesAsync(ct);

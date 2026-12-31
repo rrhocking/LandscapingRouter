@@ -46,6 +46,21 @@ public interface ISavedEditRepository
     Task<bool> ReplaceAsync(DateOnly date, IReadOnlyList<SavedEdit> edits, CancellationToken ct = default);
 }
 
+public interface IPlanStatusRepository
+{
+    /// <summary>The dates from <paramref name="from"/> to <paramref name="to"/> (both included) whose plan is confirmed.</summary>
+    Task<IReadOnlySet<DateOnly>> GetConfirmedAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
+
+    /// <summary>
+    /// Confirms (or puts back to draft) every date in the list, all or none. Returns false and changes nothing when
+    /// the list is not valid (see <see cref="PlanStatuses.AreValidDates"/>) or when confirming a date that has no houses planned.
+    /// </summary>
+    Task<bool> SetConfirmedAsync(IReadOnlyList<DateOnly> dates, bool confirmed, CancellationToken ct = default);
+
+    /// <summary>For each date from <paramref name="from"/> to <paramref name="to"/>, the customers whose stop was placed or moved by hand. Days with none are missing.</summary>
+    Task<IReadOnlyDictionary<DateOnly, IReadOnlySet<int>>> GetHandPlacedAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
+}
+
 public interface IEmployeeRepository
 {
     /// <summary>Every employee with their crew and availability, in name order.</summary>
