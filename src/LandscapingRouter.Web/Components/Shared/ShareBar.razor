@@ -1,3 +1,4 @@
+@using Microsoft.JSInterop
 @inject IJSRuntime Js
 
 @* Print, text, email and copy buttons for one piece of the schedule (a week or a day). Print opens the browser's print
@@ -55,7 +56,7 @@
         catch (JSException)
         {
             // The browser can refuse clipboard access (for example on a page that is not secure).
-            status = "Could not copy. Select the text in the printout instead.";
+            status = "Could not copy. Try Print or Text instead.";
         }
     }
 }
