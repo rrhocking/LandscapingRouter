@@ -1,0 +1,244 @@
+@page "/week"
+@page "/week/{DateText}"
+@inject IVisitRepository Visits
+@inject ISavedEditRepository Saved
+@inject ICrewRepository CrewRepository
+@inject IOptions<AppOptions> Options
+@inject TimeProvider Clock
+@inject VisitEdits Edits
+@inject NavigationManager Navigation
+
+<PageTitle>Week plan | Landscaping Router</PageTitle>
+
+<h1>Week plan</h1>
+
+<div class="toolbar" role="group" aria-label="Choose a week">
+    <button type="button" @onclick="() => GoToWeek(monday.AddDays(-7))">&laquo; Previous week</button>
+    <button type="button" @onclick="() => GoToWeek(Today())">This week</button>
+    <button type="button" @onclick="() => GoToWeek(monday.AddDays(7))">Next week &raquo;</button>
+    <span class="toolbar-date" aria-live="polite">Week of @monday.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture)</span>
+    <a href="">Month plan</a>
+</div>
+
+@if (overview is null)
+{
+    <p class="muted">Loading the week...</p>
+}
+else
+{
+    <nav class="week-tabs" aria-label="Parts of the week plan">
+        <button type="button" class="week-tab @(activeDay is null ? "active" : "")"
+                aria-current="@(activeDay is null ? "true" : null)" @onclick="() => ShowTab(null)">
+            <span>Overview</span>
+            <span class="week-tab-note">@HousesText(overview.Houses)</span>
+        </button>
+        @foreach (var day in overview.Days)
+        {
+            <button type="button" class="week-tab @(activeDay == day.Date ? "active" : "")"
+                    aria-current="@(activeDay == day.Date ? "true" : null)" @onclick="() => ShowTab(day.Date)">
+                <span>@day.Date.ToString("ddd d", CultureInfo.InvariantCulture)</span>
+                <span class="week-tab-note">@(day.IsPlanned ? HousesText(day.Houses) : "Not planned")</span>
+            </button>
+        }
+    </nav>
+
+    @if (activeDay is not { } shown)
+    {
+        <section class="card" aria-labelledby="week-panel-title">
+            <h2 id="week-panel-title">Overview</h2>
+            <div class="table-wrap">
+                <table>
+                    <caption class="visually-hidden">Houses, time on site and crews for each day of the week</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Day</th>
+                            <th scope="col">Houses</th>
+                            <th scope="col">On-site time</th>
+                            <th scope="col">Crews</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var day in overview.Days)
+                        {
+                            <tr>
+                                <th scope="row">
+                                    <button type="button" class="link-button" @onclick="() => ShowTab(day.Date)">
+                                        @day.Date.ToString("dddd, MMM d", CultureInfo.InvariantCulture)
+                                    </button>
+                                </th>
+                                @if (day.IsPlanned)
+                                {
+                                    <td>@day.Houses</td>
+                                    <td>@Labels.Duration(day.Minutes)</td>
+                                    <td>
+                                        @foreach (var share in day.Crews)
+                                        {
+                                            <span class="crew-share">
+                                                <span class="swatch swatch-@ColorOf(share.CrewId)" aria-hidden="true"></span>
+                                                @share.CrewName: @HousesText(share.Houses), @Labels.Duration(share.Minutes)
+                                            </span>
+                                        }
+                                    </td>
+                                }
+                                else
+                                {
+                                    <td>&ndash;</td>
+                                    <td>&ndash;</td>
+                                    <td class="muted">Not planned yet</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th scope="row">Week total</th>
+                            <td>@overview.Houses</td>
+                            <td>@Labels.Duration(overview.Minutes)</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <p class="muted small">Click a day to open its tab. Times include any changes saved on the Day plan.</p>
+        </section>
+    }
+    else
+    {
+        var summary = overview.Days.Single(d => d.Date == shown);
+
+        <section aria-labelledby="week-panel-title">
+            <h2 id="week-panel-title">@shown.ToString("dddd, MMMM d, yyyy", CultureInfo.InvariantCulture)</h2>
+
+            @if (!summary.IsPlanned)
+            {
+                <div class="empty">
+                    <p><strong>Not planned yet.</strong></p>
+                    <p class="muted">Nothing is planned for this day. The other days of the week are not affected.</p>
+                </div>
+            }
+            else
+            {
+                <p class="muted">
+                    @HousesText(summary.Houses), @Labels.Duration(summary.Minutes) on site,
+                    @(summary.Crews.Count == 1 ? "1 crew" : $"{summary.Crews.Count} crews")
+                </p>
+
+                @foreach (var group in GroupsFor(shown))
+                {
+                    <CrewRouteCard @key="(shown, group.CrewId)" Date="shown" CrewId="group.CrewId" CrewName="@group.Name"
+                                   Color="@group.Color" Visits="group.Visits" />
+                }
+            }
+        </section>
+    }
+}
+
+@code {
+    private sealed record CrewGroup(int CrewId, string Name, string Color, IReadOnlyList<Visit> Visits);
+
+    // The week's Monday in the address (/week/2026-12-28), or any day of the week: the page uses that week's Monday.
+    // Without one, or with one that is not a real date in the years the calendar covers, it opens on this week.
+    [Parameter] public string? DateText { get; set; }
+
+    // Opens a day's tab straight away (/week/2026-12-28?day=2026-12-31). Anything else opens the Overview.
+    [Parameter, SupplyParameterFromQuery(Name = "day")] public string? DayText { get; set; }
+
+    private DateOnly monday;
+    private DateOnly? activeDay;
+    private WeekSummary? overview;
+    private Dictionary<DateOnly, List<CrewGroup>> groupsByDay = new();
+    private Dictionary<int, string> crewColors = new();
+
+    // Each address starts a new load. The number says which load is the latest, so a slow answer for a week the visitor
+    // has already left is dropped instead of drawn over the week they are looking at.
+    private int loadNumber;
+    private string? loadedFor = "\0";
+
+    private bool IsDemo => Options.Value.Mode == AppMode.Demo;
+
+    private DateOnly Today() => DateOnly.FromDateTime(Clock.GetLocalNow().DateTime);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = DateText + "|" + DayText;
+        if (loadedFor == key) return;
+        loadedFor = key;
+
+        var weekMonday = WeekRules.MondayOf(MonthCalendar.ParseDay(DateText) ?? Today());
+        var day = MonthCalendar.ParseDay(DayText);
+        var tab = day is { } d && d >= weekMonday && d <= weekMonday.AddDays(MonthCalendar.DaysPerWeek - 1) ? day : null;
+
+        // Opening another tab of the same week needs no new load.
+        if (overview is not null && weekMonday == monday)
+        {
+            activeDay = tab;
+            return;
+        }
+
+        monday = weekMonday;
+        activeDay = tab;
+        await LoadAsync();
+    }
+
+    private void GoToWeek(DateOnly date)
+    {
+        // Moving the address (not just a field) keeps the back button and shared links working.
+        if (!MonthCalendar.IsCovered(date))
+            return;
+
+        Navigation.NavigateTo(MonthCalendar.WeekLink(date));
+    }
+
+    private void ShowTab(DateOnly? day) => activeDay = day;
+
+    private async Task LoadAsync()
+    {
+        var mine = ++loadNumber;
+        var week = monday;
+        var last = week.AddDays(MonthCalendar.DaysPerWeek - 1);
+        overview = null;
+
+        var all = await Visits.GetForRangeAsync(week, last);
+
+        var colors = new Dictionary<int, string>();
+        if (IsDemo)
+        {
+            // The first time a day is opened in this visit, its saved changes become the changes shown, the same as on the Day plan.
+            var saved = await Saved.GetRangeAsync(week, last);
+            for (var offset = 0; offset < MonthCalendar.DaysPerWeek; offset++)
+            {
+                var date = week.AddDays(offset);
+                if (Edits.TrySeed(date))
+                    Edits.Replace(date, saved.GetValueOrDefault(date) ?? []);
+            }
+
+            // Crew colours live in a Demo-only table, so Private mode never asks for them.
+            colors = (await CrewRepository.GetAllAsync()).ToDictionary(c => c.Id, c => c.Color);
+        }
+
+        if (mine != loadNumber) return;
+
+        crewColors = colors;
+        groupsByDay = all
+            .GroupBy(v => v.Date)
+            .ToDictionary(
+                g => g.Key,
+                g => g.GroupBy(v => v.CrewId)
+                      .OrderBy(c => c.Key)
+                      .Select(c => new CrewGroup(c.Key, c.First().Crew?.Name ?? $"Crew {c.Key}", ColorOf(c.Key), c.OrderBy(v => v.Sequence).ToList()))
+                      .ToList());
+        overview = WeekOverview.Build(week, all, MinutesOf);
+    }
+
+    private int MinutesOf(Visit visit) =>
+        visit.Customer is null
+            ? 0
+            : Edits.Minutes(visit.Date, visit.CustomerId, ServiceTime.MinutesFor(visit.Customer, visit.Date, Options.Value.Mode));
+
+    private IReadOnlyList<CrewGroup> GroupsFor(DateOnly date) =>
+        groupsByDay.TryGetValue(date, out var groups) ? groups : [];
+
+    private string ColorOf(int crewId) => crewColors.GetValueOrDefault(crewId) ?? CrewColors.Default;
+
+    private static string HousesText(int houses) => houses == 1 ? "1 house" : $"{houses} houses";
+}

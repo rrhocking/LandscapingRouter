@@ -32,9 +32,11 @@ check() {
 
 # /health: the app is running.
 # /: the Month plan page renders, which reads the database.
+# /week: the Week plan page renders, which reads the database too.
 # /day: the Day plan page renders, which reads the database too.
 # /customers: the Customers page renders, which reads the database too.
 check /health &&
 check / '>Month plan</h1>' &&
+check /week '>Week plan</h1>' &&
 check /day '>Day plan</h1>' &&
 check /customers '>Customers</h1>'

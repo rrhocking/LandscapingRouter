@@ -7,7 +7,7 @@
 
 <div class="street-map-panel">
     <div class="street-map-bar">
-        <button type="button" aria-expanded="@expanded" aria-controls="street-map-canvas" @onclick="Toggle">
+        <button type="button" aria-expanded="@expanded" aria-controls="@canvasId" @onclick="Toggle">
             @(expanded ? "Hide street map" : "Show street map")
         </button>
         @if (expanded && status == MapStatus.Ready)
@@ -21,7 +21,7 @@
         <p class="muted small">The street map could not load. Check the internet connection and reload the page.</p>
     }
 
-    <div id="street-map-canvas" class="street-map" @ref="canvas" hidden="@(!expanded)"
+    <div id="@canvasId" class="street-map" @ref="canvas" hidden="@(!expanded)"
          role="region" aria-label="Street map of the route"></div>
 </div>
 
@@ -37,6 +37,9 @@
     [Parameter] public RoadRoute? Road { get; set; }
 
     private ElementReference canvas;
+
+    // Several maps can be on one page (one for each crew on the week page), so each needs its own id.
+    private readonly string canvasId = "street-map-" + Guid.NewGuid().ToString("N")[..8];
     private IJSObjectReference? module;
     private IReadOnlyList<Visit>? pushedVisits;
     private RoadRoute? pushedRoad;
