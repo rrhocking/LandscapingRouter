@@ -7,6 +7,7 @@
 @inject TimeProvider Clock
 @inject VisitEdits Edits
 @inject IPlanStatusRepository StatusRepository
+@inject IStopMoveRepository MoveRepository
 @inject EditGate Gate
 @inject NavigationManager Navigation
 
@@ -192,10 +193,21 @@ else
 
                 <ShareBar What="day" Body="@ScheduleText.ForDay(ShareDayFor(shown))" Subject="@ScheduleText.DaySubject(shown)" />
 
+                @if (moveMessage is not null)
+                {
+                    <p role="status" class="error">@moveMessage</p>
+                }
+                else if (IsDemo && !Gate.IsUnlocked)
+                {
+                    <p class="muted small">Locked: click Edit (at the top of the page) to move houses to another day or crew, or change the order of stops.</p>
+                }
+
                 @foreach (var group in GroupsFor(shown))
                 {
                     <CrewRouteCard @key="(shown, group.CrewId)" Date="shown" CrewId="group.CrewId" CrewName="@group.Name"
-                                   Color="@group.Color" Visits="group.Visits" HandPlaced="HandPlacedOn(shown)" />
+                                   Color="@group.Color" Visits="group.Visits" HandPlaced="HandPlacedOn(shown)"
+                                   CanMove="@(IsDemo && Gate.IsUnlocked)" Days="WeekDays()" Crews="crewChoices"
+                                   OnMove="MoveStopAsync" OnNudge="NudgeStopAsync" />
                 }
             }
         </section>
@@ -232,6 +244,8 @@ else
     private HashSet<DateOnly> confirmed = new();
     private IReadOnlyDictionary<DateOnly, IReadOnlySet<int>> handPlaced = new Dictionary<DateOnly, IReadOnlySet<int>>();
     private string? statusMessage;
+    private string? moveMessage;
+    private IReadOnlyList<CrewInfo> crewChoices = [];
 
     // Each address starts a new load. The number says which load is the latest, so a slow answer for a week the visitor
     // has already left is dropped instead of drawn over the week they are looking at.
@@ -275,17 +289,20 @@ else
 
     private void ShowTab(DateOnly? day) => activeDay = day;
 
-    private async Task LoadAsync()
+    // quiet: keep the screen as it is while the week is read again (after a move), instead of showing "Loading".
+    private async Task LoadAsync(bool quiet = false)
     {
         var mine = ++loadNumber;
         var week = monday;
         var last = week.AddDays(MonthCalendar.DaysPerWeek - 1);
-        overview = null;
+        if (!quiet)
+            overview = null;
 
         var all = await Visits.GetForRangeAsync(week, last);
 
         var colors = new Dictionary<int, string>();
         var confirmedDays = new HashSet<DateOnly>();
+        IReadOnlyList<CrewInfo> choices = [];
         IReadOnlyDictionary<DateOnly, IReadOnlySet<int>> placed = new Dictionary<DateOnly, IReadOnlySet<int>>();
         if (IsDemo)
         {
@@ -303,12 +320,15 @@ else
             }
 
             // Crew colours live in a Demo-only table, so Private mode never asks for them.
-            colors = (await CrewRepository.GetAllAsync()).ToDictionary(c => c.Id, c => c.Color);
+            var crews = await CrewRepository.GetAllAsync();
+            colors = crews.ToDictionary(c => c.Id, c => c.Color);
+            choices = crews;
         }
 
         if (mine != loadNumber) return;
 
         crewColors = colors;
+        crewChoices = choices;
         confirmed = confirmedDays;
         handPlaced = placed;
         statusMessage = null;
@@ -336,7 +356,11 @@ else
     private IReadOnlySet<int> HandPlacedOn(DateOnly date) =>
         handPlaced.TryGetValue(date, out var ids) ? ids : new HashSet<int>();
 
-    private void OnLockChanged() => statusMessage = null;
+    private void OnLockChanged()
+    {
+        statusMessage = null;
+        moveMessage = null;
+    }
 
     private Task ConfirmWeekAsync() => SetDaysAsync(PlannedDays.Select(d => d.Date).ToList(), true);
 
@@ -365,6 +389,61 @@ else
         statusMessage = null;
         if (week == monday)
             confirmed = (await StatusRepository.GetConfirmedAsync(week, week.AddDays(MonthCalendar.DaysPerWeek - 1))).ToHashSet();
+    }
+
+    private IReadOnlyList<DateOnly> WeekDays() =>
+        Enumerable.Range(0, MonthCalendar.DaysPerWeek).Select(offset => monday.AddDays(offset)).ToList();
+
+    private Visit? FindVisit(int visitId) =>
+        groupsByDay.Values.SelectMany(groups => groups).SelectMany(g => g.Visits).FirstOrDefault(v => v.Id == visitId);
+
+    private async Task MoveStopAsync(StopMove move)
+    {
+        if (!IsDemo)
+            return;
+
+        // The unlock runs out after a while. Check again here, on the server, right before anything is changed.
+        if (!Gate.IsUnlocked)
+        {
+            moveMessage = "Moving is locked. Click Edit and enter the passphrase first.";
+            return;
+        }
+
+        var before = FindVisit(move.VisitId);
+        var moved = await MoveRepository.MoveAsync(move);
+        if (!moved)
+        {
+            moveMessage = "That move was not made. The day or crew may not exist, or the customer already has a stop that day.";
+            return;
+        }
+
+        // Time and note changes typed for the old day belong to that day only.
+        if (before is { Customer: not null } && before.Date != move.Date)
+            Edits.Remove(before.Date, before.CustomerId);
+
+        moveMessage = null;
+        await LoadAsync(quiet: true);
+    }
+
+    private async Task NudgeStopAsync(StopNudge nudge)
+    {
+        if (!IsDemo)
+            return;
+
+        if (!Gate.IsUnlocked)
+        {
+            moveMessage = "Reordering is locked. Click Edit and enter the passphrase first.";
+            return;
+        }
+
+        if (!await MoveRepository.NudgeAsync(nudge))
+        {
+            moveMessage = "That stop could not be moved.";
+            return;
+        }
+
+        moveMessage = null;
+        await LoadAsync(quiet: true);
     }
 
     private int MinutesOf(Visit visit) =>

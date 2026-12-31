@@ -214,6 +214,13 @@ tbody tr:hover { background: var(--green-50); }
 .week-status p { margin: 0 0 .4rem; }
 .month-status { display: block; margin: .15rem auto 0; width: fit-content; font-size: .7rem; }
 
+/* Moving and reordering stops */
+.move-controls { white-space: nowrap; }
+.move-controls button { padding: .25rem .5rem; }
+.move-form td { background: var(--green-100); }
+.move-form label { margin-right: .75rem; }
+.move-form select { font: inherit; padding: .3rem; }
+
 /* Print, text, email and copy buttons */
 .share-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .75rem 0; }
 .button-link {
