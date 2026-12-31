@@ -68,7 +68,10 @@ and shows road distance and drive time.
 
 ## Screens
 
-- **Day plan:** stops, on-site time and driving distance for a day, with the route on a street map (OpenStreetMap tiles, drawn by Leaflet).
+- **Month plan** (the home page): the month at a glance, Monday to Saturday, with the number of houses planned each day
+  and for each week. **Previous month**, **Next month** and **This month** move around, and today is highlighted.
+  Clicking a day opens its Day plan, and clicking a week opens the Day plan for that week's Monday. It only reads data.
+- **Day plan** (`/day`, or `/day/2026-12-28` for a given date): stops, on-site time and driving distance for a day, with the route on a street map (OpenStreetMap tiles, drawn by Leaflet).
   The map loads Leaflet from a CDN with an integrity hash and tiles from OpenStreetMap, so an outside server
   sees which area is viewed. It is on by default; set `App:ShowStreetMap` to `false` to turn it off.
   The **Print day plan** button prints a plain route sheet (stops in order, address, time on site, miles from the
@@ -138,7 +141,7 @@ flowchart LR
 - **Every merge to `main`** runs the *Deploy demo* workflow: it tests, publishes the Web project, and deploys the
   public demo to Azure App Service. It signs in to Azure with a short-lived token (OpenID Connect), so no password
   is stored in GitHub.
-- **A smoke test** then checks `/health`, the Day plan page and the Customers page. The last two read the database.
+- **A smoke test** then checks `/health`, the Month plan page, the Day plan page and the Customers page. The last three read the database.
 - **If the smoke test fails,** the workflow redeploys the last good package, checks it again, and leaves the run
   red so the failed release is not missed.
 - Only the Demo is deployed this way. Private mode, with real data, is not part of this pipeline.

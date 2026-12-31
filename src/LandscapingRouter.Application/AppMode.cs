@@ -20,7 +20,7 @@ public sealed class AppOptions
     public GeoPoint Depot { get; init; } = new(34.0232, -84.3616);
 
     /// <summary>
-    /// Show the day's route on a real street map on the Home page. The browser then downloads map tiles from an outside
+    /// Show the day's route on a real street map on the Day plan page. The browser then downloads map tiles from an outside
     /// service (OpenStreetMap), which learns which area is viewed. On by default; set App:ShowStreetMap to false
     /// to turn it off, for example if real customer locations should not be shown on an outside map.
     /// </summary>
