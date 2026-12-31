@@ -8,6 +8,12 @@ namespace LandscapingRouter.Application;
 public interface ICustomerRepository
 {
     Task<IReadOnlyList<Customer>> GetActiveAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Saves already-validated values over an existing active customer. Returns false when there is no such customer.
+    /// Only the time, how often and the day that goes with it can change here.
+    /// </summary>
+    Task<bool> UpdateAsync(int customerId, CustomerUpdate update, CancellationToken ct = default);
 }
 
 public interface IVisitRepository

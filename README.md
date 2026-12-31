@@ -11,7 +11,7 @@ The same code runs in two modes:
 | | Demo | Private |
 |---|---|---|
 | Data | 150 customers (30 real public places, 120 made-up "Sample customer" entries), reset on every start | Real customers |
-| Time on site | One rule for every stop: 30 min in Nov, Dec and Jan, 40 min otherwise | Each customer's own time |
+| Time on site | Each customer's usual time (40 min to start), three-quarters of it in Nov, Dec and Jan (40 becomes 30) | Each customer's own time |
 | Database | SQLite (enforced) | SQLite or SQL Server |
 | Seeding | Yes | Never |
 | Safe to show publicly | Yes | No |
@@ -103,7 +103,11 @@ and shows road distance and drive time.
   **Not scheduled** when it is not. Choosing Available or Not scheduled by hand only lasts until the week is saved or
   reloaded; it is never stored. Inactive employees do not appear and cannot be put on a crew (the server refuses it too),
   and making someone inactive on the Employees tab clears their saved crew days.
-- **Customers:** searchable list with frequency badges.
+- **Customers:** searchable list with How often, Usual day (or service date for one-time customers) and Time on site. In
+  Demo mode the **Edit** button (same passphrase unlock as Employees and Crews) lets you change a customer's **Time**
+  (whole minutes, 5 to 480), **How often**, and the **Usual day** (Monday to Saturday) or **Service date** that goes with
+  it. Everything is checked again on the server and saved to the demo database, which is re-seeded on every start.
+  Changing a customer does not move visits that are already planned; it affects the schedule the program proposes next.
 - **About:** a short explanation for visitors of the public demo.
 - **/health:** answers `200 Healthy` when the app is running. Deployment checks call it after each release. It shows nothing else.
 
