@@ -59,6 +59,7 @@ public static class DependencyInjection
         services.AddScoped<ISavedEditRepository, EfSavedEditRepository>();
         services.AddScoped<IPlanStatusRepository, EfPlanStatusRepository>();
         services.AddScoped<IStopMoveRepository, EfStopMoveRepository>();
+        services.AddScoped<IOutcomeRepository, EfOutcomeRepository>();
         services.AddScoped<ICrewMemberRepository, EfCrewMemberRepository>();
         services.AddScoped<IProposalWriter, EfProposalWriter>();
         services.AddSingleton<ProposalEngine>();

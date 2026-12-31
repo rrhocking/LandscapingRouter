@@ -30,6 +30,11 @@ public sealed class EfStopMoveRepository(IDbContextFactory<RoutingDbContext> fac
         var oldCrewId = visit.CrewId;
         var customerId = visit.CustomerId;
 
+        // A completed stop is done and stays where it is. A skipped stop can go to another day.
+        var outcome = await db.VisitOutcomes.FirstOrDefaultAsync(x => x.Date == oldDate && x.CustomerId == customerId, ct);
+        if (outcome is not null && outcome.Status == nameof(OutcomeStatus.Completed))
+            return false;
+
         var last = await db.Visits
             .Where(v => v.Date == move.Date && v.CrewId == move.CrewId && v.Id != visit.Id)
             .MaxAsync(v => (int?)v.Sequence, ct) ?? 0;
@@ -47,6 +52,19 @@ public sealed class EfStopMoveRepository(IDbContextFactory<RoutingDbContext> fac
             // Changes saved for the old day (a different time or note) belong to that day only.
             await db.SavedVisitEdits.Where(x => x.Date == oldDate && x.CustomerId == customerId).ExecuteDeleteAsync(ct);
             await db.HandPlacedStops.Where(x => x.Date == oldDate && x.CustomerId == customerId).ExecuteDeleteAsync(ct);
+
+            // A skipped stop keeps its reason: on the new day it is planned again, with a note about the earlier skip.
+            if (outcome is not null)
+            {
+                db.VisitOutcomes.Remove(outcome);
+                db.VisitOutcomes.Add(new VisitOutcome
+                {
+                    Date = move.Date,
+                    CustomerId = customerId,
+                    Status = nameof(OutcomeStatus.Rescheduled),
+                    Reason = outcome.Reason
+                });
+            }
         }
 
         await MarkHandPlacedAsync(db, move.Date, customerId, ct);
