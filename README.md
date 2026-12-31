@@ -81,9 +81,16 @@ and shows road distance and drive time.
   turn-by-turn steps to the sheet and to the Route order table, where each step list can be folded. The box needs road
   routing and is greyed out without it.
   In the Route order table the **Time** and **Notes** of each stop can be edited. The change shows on screen and on the
-  printed sheet, applies to that stop on that day only, and stays while you move between days. It is never saved to the
-  database: a page refresh clears it, and **Reset edits** puts the day's original values back. Edits belong to the
-  browser session that typed them and are not seen by other visitors.
+  printed sheet, applies to that stop on that day only, and stays while you move between days. On its own it is not
+  saved: a page refresh clears it, and **Reset edits** puts the day's original values back. Edits belong to the browser
+  session that typed them and are not seen by other visitors.
+  **Save day plan (Demo mode only):** after **Edit** and the passphrase (the same unlock as Employees, Crews and
+  Customers), the button saves that day's changed times and notes to the database (the `SavedVisitEdits` table). They then
+  show for everyone who opens that day, and on the printed sheet. A badge shows **Unsaved changes** or **All changes
+  saved**. The server checks again before saving: the unlock is still open, the time is 5 to 480 whole minutes, notes are
+  plain text up to 200 characters, and only customers with a stop that day are accepted. The demo database is rebuilt
+  on every start, so saved changes last until the next restart. Saving is not offered in Private mode, because a Private
+  database has no migrations yet and a new table cannot be added to it safely.
 - **Employees (Demo mode only):** 15 made-up landscaper employees (names, contact details and availability are all invented)
   with job title, crew, hire date, Active/Inactive status and weekly availability. The **Edit** button asks for a passphrase;
   once unlocked (for 30 minutes, or until **Lock editing**), each row can be edited: name, job title, crew, phone, email,

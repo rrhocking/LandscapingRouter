@@ -5,9 +5,10 @@ namespace LandscapingRouter.Application;
 
 /// <summary>
 /// Changes to a stop's time on site and notes, made on the Day plan page for one visit on one day. They only change
-/// what the screen and the printed sheet show. Nothing here ever reaches the database.
+/// what the screen and the printed sheet show. Nothing here reaches the database by itself: the Day plan page's Save
+/// button reads the changes with <see cref="Export"/> and stores them through <see cref="ISavedEditRepository"/>.
 /// One instance lives for one browser session (it is registered as a scoped service), so edits are private to the
-/// person who typed them, survive moving to another day and back, and are gone after a page refresh.
+/// person who typed them, survive moving to another day and back, and are gone after a page refresh unless they were saved.
 /// </summary>
 public sealed class VisitEdits
 {
@@ -64,6 +65,29 @@ public sealed class VisitEdits
         var key = (date, customer.Id);
         edits.TryGetValue(key, out var current);
         Store(key, new Edit(current?.Minutes, unchanged ? null : cleaned));
+    }
+
+    // Days whose saved changes have already been copied in during this session. A day is copied in once, so changes
+    // typed afterwards (or cleared with Reset edits) are never overwritten by the saved copy.
+    private readonly HashSet<DateOnly> seeded = [];
+
+    /// <summary>True the first time it is asked for a day in this session, so the page copies that day's saved changes in exactly once.</summary>
+    public bool TrySeed(DateOnly date) => seeded.Add(date);
+
+    /// <summary>The current changes for one day, in customer id order, in the shape that is saved.</summary>
+    public IReadOnlyList<SavedEdit> Export(DateOnly date) =>
+        edits.Where(e => e.Key.Date == date)
+            .OrderBy(e => e.Key.CustomerId)
+            .Select(e => new SavedEdit(e.Key.CustomerId, e.Value.Minutes, e.Value.Notes))
+            .ToList();
+
+    /// <summary>Makes one day's changes exactly these, dropping whatever was there before.</summary>
+    public void Replace(DateOnly date, IEnumerable<SavedEdit> saved)
+    {
+        ResetDay(date);
+
+        foreach (var s in saved)
+            Store((date, s.CustomerId), new Edit(s.Minutes, s.Notes));
     }
 
     /// <summary>Puts back the original time and notes for every stop of one day.</summary>

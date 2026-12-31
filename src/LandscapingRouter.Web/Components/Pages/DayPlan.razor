@@ -7,6 +7,8 @@
 @inject IJSRuntime Js
 @inject IRoadRouter RoadRouter
 @inject VisitEdits Edits
+@inject ISavedEditRepository Saved
+@inject EditGate Gate
 @implements IDisposable
 
 <PageTitle>Day plan | Landscaping Router</PageTitle>
@@ -44,6 +46,23 @@ else if (visits.Count == 0)
 }
 else
 {
+    @if (IsDemo)
+    {
+        <div class="no-print">
+            <EditLockBar OnLockChanged="OnLockChanged">
+                <button type="button" @onclick="SaveAsync">Save day plan</button>
+                @if (saveMessage is not null)
+                {
+                    <span role="status" class="error">@saveMessage</span>
+                }
+                else
+                {
+                    <span role="status" class="badge @(IsDirty ? "badge-amber" : "badge-green")">@(IsDirty ? "Unsaved changes" : "All changes saved")</span>
+                }
+            </EditLockBar>
+        </div>
+    }
+
     <section class="stats no-print" aria-label="Day summary">
         <div class="stat">
             <span class="stat-value">@visits.Count</span>
@@ -75,10 +94,21 @@ else
                     <button type="button" @onclick="ResetEdits">Reset edits</button>
                 }
             </div>
-            <p class="muted small">
-                Time and notes can be changed here. The changes show on screen and on the printed sheet, but they are
-                not saved: a page refresh clears them.
-            </p>
+            @if (IsDemo)
+            {
+                <p class="muted small">
+                    Time and notes can be changed here. The changes show on screen and on the printed sheet. They are only
+                    kept for this visit until you click Edit, enter the passphrase and press <strong>Save day plan</strong>.
+                    Saved changes show for everyone who opens this day, until the demo site restarts.
+                </p>
+            }
+            else
+            {
+                <p class="muted small">
+                    Time and notes can be changed here. The changes show on screen and on the printed sheet, but they are
+                    not saved: a page refresh clears them.
+                </p>
+            }
             <div class="table-wrap">
                 <table>
                     <caption class="visually-hidden">Stops for the selected day, in route order. Time and notes can be edited.</caption>
@@ -173,6 +203,15 @@ else
     // in the years the calendar covers, the page opens on today.
     [Parameter] public string? DateText { get; set; }
 
+    // Saving is a Demo-only feature, behind the same passphrase unlock as the Employees, Crews and Customers pages.
+    // (A Private database has no migrations yet, so a new table cannot be added to it safely.)
+    private bool IsDemo => Options.Value.Mode == AppMode.Demo;
+
+    // What the database holds for the day on screen, so the page can tell whether there is anything unsaved.
+    private IReadOnlyList<SavedEdit> savedForDay = [];
+    private string? saveMessage;
+    private bool IsDirty => IsDemo && !Edits.Export(date).SequenceEqual(savedForDay);
+
     private DateOnly date;
     private IReadOnlyList<Visit>? visits;
     private int serviceMinutes;
@@ -239,7 +278,18 @@ else
         CancelRoadLookup();
         visits = null;
         road = null;
-        var loaded = await Visits.GetForDateAsync(date);
+        var day = date;
+        var loaded = await Visits.GetForDateAsync(day);
+
+        saveMessage = null;
+        if (IsDemo)
+        {
+            savedForDay = await Saved.GetAsync(day);
+
+            // The first time a day is opened in this visit, its saved changes become the changes on screen.
+            if (Edits.TrySeed(day))
+                Edits.Replace(day, savedForDay);
+        }
 
         serviceMinutes = loaded.Sum(v => v.Customer is null ? 0 : MinutesFor(v.Customer));
         stopLocations = loaded.Where(v => v.Customer is not null).Select(v => v.Customer!.Location).ToList();
@@ -265,6 +315,7 @@ else
 
     private void MinutesChanged(Customer customer, ChangeEventArgs e)
     {
+        saveMessage = null;
         var standard = ServiceTime.MinutesFor(customer, date, Options.Value.Mode);
 
         // Whole minutes within the allowed range only. Anything else is turned down and the box goes back.
@@ -276,6 +327,7 @@ else
 
     private void NotesChanged(Customer customer, ChangeEventArgs e)
     {
+        saveMessage = null;
         var typed = e.Value?.ToString() ?? "";
         Edits.SetNotes(date, customer, typed);
 
@@ -286,9 +338,35 @@ else
 
     private void ResetEdits()
     {
+        saveMessage = null;
         Edits.ResetDay(date);
         resetCount++;
         serviceMinutes = visits?.Sum(v => v.Customer is null ? 0 : MinutesFor(v.Customer)) ?? 0;
+    }
+
+    private void OnLockChanged() => saveMessage = null;
+
+    private async Task SaveAsync()
+    {
+        if (!IsDemo)
+            return;
+
+        // The unlock runs out after a while. Check again here, on the server, right before anything is saved.
+        if (!Gate.IsUnlocked)
+        {
+            saveMessage = "Saving is locked. Click Edit and enter the passphrase first.";
+            return;
+        }
+
+        var day = date;
+        var edits = Edits.Export(day);
+
+        // The repository checks the values again against the stops that really exist on this day.
+        var saved = await Saved.ReplaceAsync(day, edits);
+        saveMessage = saved ? null : "That could not be saved. Reload the page and try again.";
+
+        if (saved && day == date)
+            savedForDay = edits;
     }
 
     private async Task LoadRoadAsync(List<GeoPoint> stops, CancellationToken ct)

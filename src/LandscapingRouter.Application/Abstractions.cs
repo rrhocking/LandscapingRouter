@@ -28,6 +28,18 @@ public interface IVisitRepository
     Task<IReadOnlyDictionary<DateOnly, int>> GetCountsAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
 }
 
+public interface ISavedEditRepository
+{
+    /// <summary>The saved time and note changes for one day, in customer id order.</summary>
+    Task<IReadOnlyList<SavedEdit>> GetAsync(DateOnly date, CancellationToken ct = default);
+
+    /// <summary>
+    /// Replaces everything saved for one day with <paramref name="edits"/> (an empty list removes it). The edits are
+    /// checked against the stops that really exist on that date; returns false and changes nothing when anything is invalid.
+    /// </summary>
+    Task<bool> ReplaceAsync(DateOnly date, IReadOnlyList<SavedEdit> edits, CancellationToken ct = default);
+}
+
 public interface IEmployeeRepository
 {
     /// <summary>Every employee with their crew and availability, in name order.</summary>

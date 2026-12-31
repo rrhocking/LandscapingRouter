@@ -1,3 +1,4 @@
+using LandscapingRouter.Application;
 using LandscapingRouter.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,6 +13,7 @@ public class RoutingDbContext(DbContextOptions<RoutingDbContext> options) : DbCo
     public DbSet<EmployeeAvailability> EmployeeAvailabilities => Set<EmployeeAvailability>();
     public DbSet<CrewProfile> CrewProfiles => Set<CrewProfile>();
     public DbSet<CrewAssignment> CrewAssignments => Set<CrewAssignment>();
+    public DbSet<SavedVisitEdit> SavedVisitEdits => Set<SavedVisitEdit>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -59,6 +61,14 @@ public class RoutingDbContext(DbContextOptions<RoutingDbContext> options) : DbCo
             e.HasOne<Crew>().WithMany().HasForeignKey(a => a.CrewId).OnDelete(DeleteBehavior.Cascade);
             // One crew per person per day, enforced by the database as well as by the rules.
             e.HasIndex(a => new { a.Date, a.EmployeeId }).IsUnique();
+        });
+
+        modelBuilder.Entity<SavedVisitEdit>(e =>
+        {
+            e.Property(x => x.Notes).HasMaxLength(VisitEdits.MaxNoteLength);
+            e.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
+            // One saved change per customer per day, enforced by the database as well as by the rules.
+            e.HasIndex(x => new { x.Date, x.CustomerId }).IsUnique();
         });
 
         modelBuilder.Entity<Visit>(e =>
