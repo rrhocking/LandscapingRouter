@@ -1,5 +1,7 @@
 @page "/"
 @inject IVisitRepository Visits
+@inject IPlanStatusRepository PlanStatusRepository
+@inject IOptions<AppOptions> Options
 @inject TimeProvider Clock
 
 <PageTitle>Month plan | Landscaping Router</PageTitle>
@@ -49,6 +51,10 @@ else
                                 @week.Monday.ToString("MMM d", CultureInfo.InvariantCulture)
                             </a>
                             <div class="muted small">@HousesText(week.Houses)</div>
+                            @if (week.Status is { } weekStatus)
+                            {
+                                <div><span class="badge @PlanStatuses.Css(weekStatus)">@PlanStatuses.Label(weekStatus, week.PlannedDays, week.ConfirmedDays)</span></div>
+                            }
                         </th>
                         @foreach (var day in week.Days)
                         {
@@ -63,6 +69,10 @@ else
                                         <span class="month-today-tag">Today</span>
                                     }
                                     <span class="month-houses">@(day.Houses == 0 ? "" : HousesText(day.Houses))</span>
+                                    @if (day.Status is { } dayStatus)
+                                    {
+                                        <span class="month-status badge @PlanStatuses.Css(dayStatus)">@PlanStatuses.Label(dayStatus)</span>
+                                    }
                                 </a>
                             </td>
                         }
@@ -105,8 +115,13 @@ else
 
         var counts = await Visits.GetCountsAsync(from, to);
 
+        // Draft and Confirmed live in a Demo-only table, so Private mode never asks for them.
+        IReadOnlySet<DateOnly> confirmed = Options.Value.Mode == AppMode.Demo
+            ? await PlanStatusRepository.GetConfirmedAsync(from, to)
+            : new HashSet<DateOnly>();
+
         if (mine != loadNumber) return;
-        calendar = MonthCalendar.Build(showing, counts);
+        calendar = MonthCalendar.Build(showing, counts, confirmed);
     }
 
     private static string HousesText(int houses) => houses == 1 ? "1 house" : $"{houses} houses";
@@ -115,11 +130,12 @@ else
         "month-day" + (day.InMonth ? "" : " month-outside") + (isToday ? " month-today" : "");
 
     private static string WeekLabel(CalendarWeek week) =>
-        "Open the week of " + week.Monday.ToString("MMMM d", CultureInfo.InvariantCulture) + ", " + HousesText(week.Houses) + " planned";
+        "Open the week of " + week.Monday.ToString("MMMM d", CultureInfo.InvariantCulture) + ", " + HousesText(week.Houses) + " planned"
+        + (week.Status is { } status ? ", " + PlanStatuses.Label(status, week.PlannedDays, week.ConfirmedDays).ToLowerInvariant() : "");
 
     // What a screen reader says for the link: the date, whether it is today, and the count.
     private static string DayLabel(CalendarDay day, bool isToday) =>
         day.Date.ToString("dddd, MMMM d", CultureInfo.InvariantCulture)
         + (isToday ? ", today" : "")
-        + ", " + (day.Houses == 0 ? "no houses planned" : HousesText(day.Houses) + " planned");
+        + ", " + (day.Houses == 0 ? "no houses planned" : HousesText(day.Houses) + " planned, " + PlanStatuses.Label(day.Status ?? PlanStatus.Draft).ToLowerInvariant());
 }

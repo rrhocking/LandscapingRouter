@@ -59,6 +59,10 @@
                             <td>@v.Sequence</td>
                             <td>
                                 <strong>@c.Name</strong>
+                                @if (HandPlaced.Contains(c.Id))
+                                {
+                                    <span class="badge badge-purple" title="Placed or moved by hand">Placed by hand</span>
+                                }
                                 <div class="muted small">@c.Address</div>
                             </td>
                             <td><span class="badge @Labels.FrequencyCss(c.Frequency)">@Labels.Frequency(c.Frequency)</span></td>
@@ -98,6 +102,9 @@
     [Parameter, EditorRequired] public string CrewName { get; set; } = "";
 
     /// <summary>A key from the fixed colour list, never free text. It only picks a CSS class.</summary>
+    /// <summary>Ids of the customers on this day whose stop was placed or moved by hand. They get a marker.</summary>
+    [Parameter] public IReadOnlySet<int> HandPlaced { get; set; } = new HashSet<int>();
+
     [Parameter] public string Color { get; set; } = CrewColors.Default;
 
     /// <summary>This crew's visits for the day in stop order. The caller keeps the same list between renders.</summary>

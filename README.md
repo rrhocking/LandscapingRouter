@@ -82,6 +82,11 @@ and shows road distance and drive time.
   open the phone's own text or mail app with the schedule already typed in, and Copy puts the same text on the
   clipboard. The text has only each crew's name and its stops in order with address, time on site and notes, the same
   as the screen. Nothing is sent by the server, and there are no accounts or keys.
+  In the Demo each planned day is **Draft** or **Confirmed**, kept for each day so a week can be partly confirmed.
+  The week page shows the week's status and each day's, and the Month plan shows a Draft or Confirmed label on each
+  planned day and week. **Confirm week** (or **Confirm day** on a day tab) is locked until you click **Edit** and enter
+  the passphrase, and the server checks the unlock again when you press it. A confirmed day can still be edited and
+  stays confirmed. A stop placed or moved by hand is marked **Placed by hand** on its day tab (the Demo has one sample).
   The Demo plans each day across three crews: the day's houses are put in order by compass direction around the depot
   and cut into three neighbourhoods with about the same time on site (`CrewSplitter`).
 - **Day plan** (`/day`, or `/day/2026-12-28` for a given date; `?crew=2` opens one crew). When several crews work the

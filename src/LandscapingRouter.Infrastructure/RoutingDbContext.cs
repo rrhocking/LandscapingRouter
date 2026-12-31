@@ -14,6 +14,8 @@ public class RoutingDbContext(DbContextOptions<RoutingDbContext> options) : DbCo
     public DbSet<CrewProfile> CrewProfiles => Set<CrewProfile>();
     public DbSet<CrewAssignment> CrewAssignments => Set<CrewAssignment>();
     public DbSet<SavedVisitEdit> SavedVisitEdits => Set<SavedVisitEdit>();
+    public DbSet<ConfirmedDay> ConfirmedDays => Set<ConfirmedDay>();
+    public DbSet<HandPlacedStop> HandPlacedStops => Set<HandPlacedStop>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -68,6 +70,14 @@ public class RoutingDbContext(DbContextOptions<RoutingDbContext> options) : DbCo
             e.Property(x => x.Notes).HasMaxLength(VisitEdits.MaxNoteLength);
             e.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
             // One saved change per customer per day, enforced by the database as well as by the rules.
+            e.HasIndex(x => new { x.Date, x.CustomerId }).IsUnique();
+        });
+
+        modelBuilder.Entity<ConfirmedDay>(e => e.HasKey(x => x.Date));
+
+        modelBuilder.Entity<HandPlacedStop>(e =>
+        {
+            e.HasOne<Customer>().WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.Date, x.CustomerId }).IsUnique();
         });
 

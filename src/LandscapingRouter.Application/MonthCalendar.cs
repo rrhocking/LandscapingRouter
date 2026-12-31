@@ -3,13 +3,24 @@ using System.Globalization;
 namespace LandscapingRouter.Application;
 
 /// <summary>One day in the month grid. <see cref="InMonth"/> is false for the greyed days that only fill out a week.</summary>
-public sealed record CalendarDay(DateOnly Date, bool InMonth, int Houses);
+public sealed record CalendarDay(DateOnly Date, bool InMonth, int Houses, bool Confirmed = false)
+{
+    /// <summary>Draft or Confirmed for a day with houses planned; null when nothing is planned.</summary>
+    public PlanStatus? Status => Houses > 0 ? (Confirmed ? PlanStatus.Confirmed : PlanStatus.Draft) : null;
+}
 
 /// <summary>One row of the grid: a week, Monday to Saturday.</summary>
 public sealed record CalendarWeek(DateOnly Monday, IReadOnlyList<CalendarDay> Days)
 {
     /// <summary>Every house planned in this row, including the greyed days at the edge of the month.</summary>
     public int Houses => Days.Sum(d => d.Houses);
+
+    public int PlannedDays => Days.Count(d => d.Houses > 0);
+
+    public int ConfirmedDays => Days.Count(d => d.Houses > 0 && d.Confirmed);
+
+    /// <summary>Draft, partly confirmed or confirmed for the row; null when nothing in it is planned.</summary>
+    public PlanStatus? Status => PlanStatuses.For(PlannedDays, ConfirmedDays);
 }
 
 public sealed record CalendarMonth(DateOnly FirstOfMonth, IReadOnlyList<CalendarWeek> Weeks);
@@ -60,9 +71,9 @@ public static class MonthCalendar
     /// <summary>
     /// The weeks to draw for a month. A week is left out when none of its Monday-to-Saturday days is in the month,
     /// which happens when the month starts on a Sunday. <paramref name="houses"/> is the number of planned houses for each date
-    /// that has any; a missing date means none.
+    /// that has any; a missing date means none. <paramref name="confirmed"/> holds the dates whose plan is confirmed.
     /// </summary>
-    public static CalendarMonth Build(DateOnly month, IReadOnlyDictionary<DateOnly, int> houses)
+    public static CalendarMonth Build(DateOnly month, IReadOnlyDictionary<DateOnly, int> houses, IReadOnlySet<DateOnly>? confirmed = null)
     {
         var first = FirstOf(month);
         var (from, to) = VisibleRange(first);
@@ -75,7 +86,7 @@ public static class MonthCalendar
             {
                 var date = monday.AddDays(offset);
                 var inMonth = date.Year == first.Year && date.Month == first.Month;
-                days.Add(new CalendarDay(date, inMonth, houses.GetValueOrDefault(date)));
+                days.Add(new CalendarDay(date, inMonth, houses.GetValueOrDefault(date), confirmed?.Contains(date) ?? false));
             }
 
             if (days.Any(d => d.InMonth))

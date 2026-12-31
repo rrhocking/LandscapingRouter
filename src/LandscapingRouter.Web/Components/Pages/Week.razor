@@ -6,6 +6,8 @@
 @inject IOptions<AppOptions> Options
 @inject TimeProvider Clock
 @inject VisitEdits Edits
+@inject IPlanStatusRepository StatusRepository
+@inject EditGate Gate
 @inject NavigationManager Navigation
 
 <PageTitle>Week plan | Landscaping Router</PageTitle>
@@ -27,6 +29,35 @@
 else
 {
     <div class="no-print">
+    @if (IsDemo)
+    {
+        <section class="week-status" aria-label="Plan status">
+            <p>
+                <strong>Status:</strong>
+                @if (WeekStatus is { } weekStatus)
+                {
+                    <span class="badge @PlanStatuses.Css(weekStatus)">@PlanStatuses.Label(weekStatus, PlannedDays.Count, ConfirmedPlannedDays.Count)</span>
+                }
+                else
+                {
+                    <span class="muted">Nothing is planned this week.</span>
+                }
+            </p>
+            <EditLockBar OnLockChanged="OnLockChanged">
+                <button type="button" @onclick="ConfirmWeekAsync" disabled="@(!Gate.IsUnlocked || PlannedDays.Count == 0 || ConfirmedPlannedDays.Count == PlannedDays.Count)">Confirm week</button>
+                <button type="button" @onclick="ReopenWeekAsync" disabled="@(!Gate.IsUnlocked || ConfirmedPlannedDays.Count == 0)">Back to draft</button>
+                @if (statusMessage is not null)
+                {
+                    <span role="status" class="error">@statusMessage</span>
+                }
+                else if (!Gate.IsUnlocked)
+                {
+                    <span class="muted small">Locked: click Edit to confirm days.</span>
+                }
+            </EditLockBar>
+        </section>
+    }
+
     <nav class="week-tabs" aria-label="Parts of the week plan">
         <button type="button" class="week-tab @(activeDay is null ? "active" : "")"
                 aria-current="@(activeDay is null ? "true" : null)" @onclick="() => ShowTab(null)">
@@ -38,7 +69,7 @@ else
             <button type="button" class="week-tab @(activeDay == day.Date ? "active" : "")"
                     aria-current="@(activeDay == day.Date ? "true" : null)" @onclick="() => ShowTab(day.Date)">
                 <span>@day.Date.ToString("ddd d", CultureInfo.InvariantCulture)</span>
-                <span class="week-tab-note">@(day.IsPlanned ? HousesText(day.Houses) : "Not planned")</span>
+                <span class="week-tab-note">@(day.IsPlanned ? HousesText(day.Houses) + (IsDemo ? ", " + StatusText(day.Date) : "") : "Not planned")</span>
             </button>
         }
     </nav>
@@ -56,6 +87,10 @@ else
                             <th scope="col">Houses</th>
                             <th scope="col">On-site time</th>
                             <th scope="col">Crews</th>
+                            @if (IsDemo)
+                            {
+                                <th scope="col">Status</th>
+                            }
                         </tr>
                     </thead>
                     <tbody>
@@ -80,12 +115,20 @@ else
                                             </span>
                                         }
                                     </td>
+                                    @if (IsDemo)
+                                    {
+                                        <td><span class="badge @PlanStatuses.Css(StatusOf(day.Date))">@PlanStatuses.Label(StatusOf(day.Date))</span></td>
+                                    }
                                 }
                                 else
                                 {
                                     <td>&ndash;</td>
                                     <td>&ndash;</td>
                                     <td class="muted">Not planned yet</td>
+                                    @if (IsDemo)
+                                    {
+                                        <td>&ndash;</td>
+                                    }
                                 }
                             </tr>
                         }
@@ -96,6 +139,10 @@ else
                             <td>@overview.Houses</td>
                             <td>@Labels.Duration(overview.Minutes)</td>
                             <td></td>
+                            @if (IsDemo)
+                            {
+                                <td>@(WeekStatus is { } total ? PlanStatuses.Label(total, PlannedDays.Count, ConfirmedPlannedDays.Count) : "")</td>
+                            }
                         </tr>
                     </tfoot>
                 </table>
@@ -128,12 +175,27 @@ else
                     @(summary.Crews.Count == 1 ? "1 crew" : $"{summary.Crews.Count} crews")
                 </p>
 
+                @if (IsDemo)
+                {
+                    <p>
+                        <span class="badge @PlanStatuses.Css(StatusOf(shown))">@PlanStatuses.Label(StatusOf(shown))</span>
+                        @if (confirmed.Contains(shown))
+                        {
+                            <button type="button" @onclick="() => SetDaysAsync(new[] { shown }, false)" disabled="@(!Gate.IsUnlocked)">Back to draft</button>
+                        }
+                        else
+                        {
+                            <button type="button" @onclick="() => SetDaysAsync(new[] { shown }, true)" disabled="@(!Gate.IsUnlocked)">Confirm day</button>
+                        }
+                    </p>
+                }
+
                 <ShareBar What="day" Body="@ScheduleText.ForDay(ShareDayFor(shown))" Subject="@ScheduleText.DaySubject(shown)" />
 
                 @foreach (var group in GroupsFor(shown))
                 {
                     <CrewRouteCard @key="(shown, group.CrewId)" Date="shown" CrewId="group.CrewId" CrewName="@group.Name"
-                                   Color="@group.Color" Visits="group.Visits" />
+                                   Color="@group.Color" Visits="group.Visits" HandPlaced="HandPlacedOn(shown)" />
                 }
             }
         </section>
@@ -167,6 +229,9 @@ else
     private WeekSummary? overview;
     private Dictionary<DateOnly, List<CrewGroup>> groupsByDay = new();
     private Dictionary<int, string> crewColors = new();
+    private HashSet<DateOnly> confirmed = new();
+    private IReadOnlyDictionary<DateOnly, IReadOnlySet<int>> handPlaced = new Dictionary<DateOnly, IReadOnlySet<int>>();
+    private string? statusMessage;
 
     // Each address starts a new load. The number says which load is the latest, so a slow answer for a week the visitor
     // has already left is dropped instead of drawn over the week they are looking at.
@@ -220,8 +285,14 @@ else
         var all = await Visits.GetForRangeAsync(week, last);
 
         var colors = new Dictionary<int, string>();
+        var confirmedDays = new HashSet<DateOnly>();
+        IReadOnlyDictionary<DateOnly, IReadOnlySet<int>> placed = new Dictionary<DateOnly, IReadOnlySet<int>>();
         if (IsDemo)
         {
+            // Draft/Confirmed and the by-hand markers live in Demo-only tables, so Private mode never asks for them.
+            confirmedDays = (await StatusRepository.GetConfirmedAsync(week, last)).ToHashSet();
+            placed = await StatusRepository.GetHandPlacedAsync(week, last);
+
             // The first time a day is opened in this visit, its saved changes become the changes shown, the same as on the Day plan.
             var saved = await Saved.GetRangeAsync(week, last);
             for (var offset = 0; offset < MonthCalendar.DaysPerWeek; offset++)
@@ -238,6 +309,9 @@ else
         if (mine != loadNumber) return;
 
         crewColors = colors;
+        confirmed = confirmedDays;
+        handPlaced = placed;
+        statusMessage = null;
         groupsByDay = all
             .GroupBy(v => v.Date)
             .ToDictionary(
@@ -247,6 +321,50 @@ else
                       .Select(c => new CrewGroup(c.Key, c.First().Crew?.Name ?? $"Crew {c.Key}", ColorOf(c.Key), c.OrderBy(v => v.Sequence).ToList()))
                       .ToList());
         overview = WeekOverview.Build(week, all, MinutesOf);
+    }
+
+    private IReadOnlyList<DaySummary> PlannedDays => overview?.Days.Where(d => d.IsPlanned).ToList() ?? [];
+
+    private IReadOnlyList<DaySummary> ConfirmedPlannedDays => PlannedDays.Where(d => confirmed.Contains(d.Date)).ToList();
+
+    private PlanStatus? WeekStatus => PlanStatuses.For(PlannedDays.Count, ConfirmedPlannedDays.Count);
+
+    private PlanStatus StatusOf(DateOnly date) => confirmed.Contains(date) ? PlanStatus.Confirmed : PlanStatus.Draft;
+
+    private string StatusText(DateOnly date) => PlanStatuses.Label(StatusOf(date));
+
+    private IReadOnlySet<int> HandPlacedOn(DateOnly date) =>
+        handPlaced.TryGetValue(date, out var ids) ? ids : new HashSet<int>();
+
+    private void OnLockChanged() => statusMessage = null;
+
+    private Task ConfirmWeekAsync() => SetDaysAsync(PlannedDays.Select(d => d.Date).ToList(), true);
+
+    private Task ReopenWeekAsync() => SetDaysAsync(ConfirmedPlannedDays.Select(d => d.Date).ToList(), false);
+
+    private async Task SetDaysAsync(IReadOnlyList<DateOnly> dates, bool value)
+    {
+        if (!IsDemo)
+            return;
+
+        // The unlock runs out after a while. Check again here, on the server, right before anything is saved.
+        if (!Gate.IsUnlocked)
+        {
+            statusMessage = "Changing the status is locked. Click Edit and enter the passphrase first.";
+            return;
+        }
+
+        var week = monday;
+        var saved = await StatusRepository.SetConfirmedAsync(dates, value);
+        if (!saved)
+        {
+            statusMessage = "That could not be saved. Reload the page and try again.";
+            return;
+        }
+
+        statusMessage = null;
+        if (week == monday)
+            confirmed = (await StatusRepository.GetConfirmedAsync(week, week.AddDays(MonthCalendar.DaysPerWeek - 1))).ToHashSet();
     }
 
     private int MinutesOf(Visit visit) =>
