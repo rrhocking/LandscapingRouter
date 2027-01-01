@@ -225,3 +225,17 @@ flowchart LR
 4. Real public-place addresses for the demo data.
 5. EF Core migrations, authentication for Private mode, phone-friendly day view (PWA).
 6. Voice commands.
+
+## Keeping edits while testing the Demo
+
+The Demo database is normally wiped and re-seeded on every start, so the public demo always begins the same. To test edits
+on the Customers, Employees, Crews and plan pages without them reverting, set **`App:KeepDemoData`** to `true` (as an
+environment variable or Azure app setting: `App__KeepDemoData`). The database is then kept between starts and only seeded
+when it is empty. Two things to know:
+
+- The database file must be somewhere that survives a restart or deploy. Locally `demo.db` is fine. On Azure App Service,
+  also set `ConnectionStrings__Default` to a path under `/home`, for example `Data Source=/home/data/demo.db` (create the
+  folder once), because the app's own folder is replaced on every deploy.
+- If a new version of the app adds a table or column, the saved database no longer matches. The app notices at start,
+  logs a warning, and resets the Demo database (fake data only). Turn the setting off, or delete the file, to get the
+  fresh sample data again at any time. It is ignored in Private mode, and it is off by default.

@@ -2,6 +2,7 @@ using System.Globalization;
 using LandscapingRouter.Application;
 using LandscapingRouter.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -37,8 +38,11 @@ public static class DependencyInjection
         // a missing or unreadable value keeps it on.
         var showStreetMap = !bool.TryParse(config["App:ShowStreetMap"], out var map) || map;
 
+        // Optional, Demo only: keep the Demo database between starts. Off unless explicitly set to true.
+        var keepDemoData = bool.TryParse(config["App:KeepDemoData"], out var keep) && keep;
+
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(
-            new AppOptions { Mode = mode, Depot = depot, ShowStreetMap = showStreetMap }));
+            new AppOptions { Mode = mode, Depot = depot, ShowStreetMap = showStreetMap, KeepDemoData = keepDemoData }));
         services.TryAddSingleton(TimeProvider.System); // tests can register a fixed clock first
 
         // The one line that swaps databases: everything else depends only on the repository interfaces.
@@ -124,9 +128,21 @@ public static class DependencyInjection
 
         if (mode == AppMode.Demo)
         {
-            await db.Database.EnsureDeletedAsync(ct);
+            var keepData = scope.ServiceProvider.GetRequiredService<IOptions<AppOptions>>().Value.KeepDemoData;
+            var logger = scope.ServiceProvider.GetService<ILoggerFactory>()?.CreateLogger("LandscapingRouter.Database");
+
+            // Keeping the Demo database only works when it matches this version of the app. Otherwise start fresh.
+            if (keepData && await db.Database.CanConnectAsync(ct) && !await DatabaseMatchesModelAsync(db, ct))
+            {
+                logger?.LogWarning("The saved Demo database does not match this version of the app. It was reset and re-seeded.");
+                keepData = false;
+            }
+
+            if (!keepData)
+                await db.Database.EnsureDeletedAsync(ct);
+
             await db.Database.EnsureCreatedAsync(ct);
-            await scope.ServiceProvider.GetRequiredService<DemoDataSeeder>().SeedAsync(ct);
+            await scope.ServiceProvider.GetRequiredService<DemoDataSeeder>().SeedAsync(ct); // does nothing when customers exist
         }
         else
         {
@@ -134,5 +150,35 @@ public static class DependencyInjection
             // changes can be applied to existing customer data safely.
             await db.Database.EnsureCreatedAsync(ct);
         }
+    }
+
+    /// <summary>
+    /// True when every table and column the app expects exists in the saved SQLite database. The names come from the
+    /// app's own model (never from a user), so they are safe to put in the query text.
+    /// </summary>
+    private static async Task<bool> DatabaseMatchesModelAsync(RoutingDbContext db, CancellationToken ct)
+    {
+        foreach (var entity in db.Model.GetEntityTypes())
+        {
+            var table = entity.GetTableName();
+            if (table is null)
+                continue;
+
+            var saved = await db.Database
+                .SqlQueryRaw<string>($"SELECT name AS Value FROM pragma_table_info('{table}')")
+                .ToListAsync(ct);
+            if (saved.Count == 0)
+                return false; // the table is missing
+
+            var id = StoreObjectIdentifier.Table(table, entity.GetSchema());
+            foreach (var property in entity.GetProperties())
+            {
+                var column = property.GetColumnName(id);
+                if (column is not null && !saved.Contains(column, StringComparer.OrdinalIgnoreCase))
+                    return false; // a column is missing
+            }
+        }
+
+        return true;
     }
 }
