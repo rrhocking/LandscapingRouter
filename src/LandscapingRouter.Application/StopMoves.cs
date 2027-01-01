@@ -12,7 +12,22 @@ public static class StopMoveRules
     public static bool IsValidDay(DateOnly date) => MonthCalendar.IsCovered(date) && date.DayOfWeek != DayOfWeek.Sunday;
 
     public static bool IsValidDirection(int direction) => direction is -1 or 1;
+
+    /// <summary>The next day work is planned after <paramref name="date"/>: the following day, skipping Sunday. Null when the calendar does not cover it.</summary>
+    public static DateOnly? NextWorkDay(DateOnly date)
+    {
+        var next = date.AddDays(1);
+        if (next.DayOfWeek == DayOfWeek.Sunday)
+            next = next.AddDays(1);
+        return IsValidDay(next) ? next : null;
+    }
 }
+
+/// <summary>Asks for every stop of <paramref name="From"/> that is not completed to go to <paramref name="To"/> (a rain day).</summary>
+public sealed record DayMove(DateOnly From, DateOnly To);
+
+/// <summary>What a day move did: how many stops moved, or why nothing changed.</summary>
+public sealed record DayMoveResult(bool Moved, int Count, string? Error);
 
 public interface IStopMoveRepository
 {
@@ -28,6 +43,13 @@ public interface IStopMoveRepository
     /// and changes nothing when there is no such stop or no neighbour in that direction.
     /// </summary>
     Task<bool> NudgeAsync(StopNudge nudge, CancellationToken ct = default);
+
+    /// <summary>
+    /// Rain day: moves every stop of a day that is not completed to another work day, keeping each stop's crew, after that
+    /// day's own stops. All or nothing: if the day is not allowed, the same day, there is nothing to move, or a customer
+    /// already has a stop on the target day, nothing changes. Completed stops stay. Skipped stops keep their reason.
+    /// </summary>
+    Task<DayMoveResult> MoveDayAsync(DayMove move, CancellationToken ct = default);
 }
 
 /// <summary>Asks for one person to be put on a crew for one day (or taken off, when <paramref name="CrewId"/> is null).</summary>

@@ -112,6 +112,10 @@ and shows road distance and drive time.
   "5 of 8 done" for a day and a **Done** chip when every stop is completed. A completed stop stays where it is. A skipped
   stop keeps its reason and can be moved to another day, where it shows "Planned again (skipped earlier: ...)".
   Re-proposing never plans over a completed or skipped stop. Marks are kept in the Demo database until the demo restarts.
+  **Rain day:** on a day tab, **Move day...** (after Edit and the passphrase) asks you to confirm, saying how many stops
+  will move and to which day, then moves every stop that is not completed to the next work day (Sunday is skipped),
+  with the same crews and after that day's own stops. Completed stops stay. Skipped stops keep their reason. It is all or
+  nothing, and the total number of stops stays the same.
   The Demo plans each day across three crews: the day's houses are put in order by compass direction around the depot
   and cut into three neighbourhoods with about the same time on site (`CrewSplitter`).
 - **Day plan** (`/day`, or `/day/2026-12-28` for a given date; `?crew=2` opens one crew). When several crews work the

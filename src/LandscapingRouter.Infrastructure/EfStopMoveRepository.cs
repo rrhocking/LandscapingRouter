@@ -105,6 +105,68 @@ public sealed class EfStopMoveRepository(IDbContextFactory<RoutingDbContext> fac
         return true;
     }
 
+    public async Task<DayMoveResult> MoveDayAsync(DayMove move, CancellationToken ct = default)
+    {
+        if (!StopMoveRules.IsValidDay(move.From) || !StopMoveRules.IsValidDay(move.To))
+            return new DayMoveResult(false, 0, "Stops can only move between work days (Monday to Saturday) on the calendar.");
+        if (move.From == move.To)
+            return new DayMoveResult(false, 0, "Pick a different day.");
+
+        await using var db = await factory.CreateDbContextAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+        // The database decides what is on the day and what is already done.
+        var visits = await db.Visits.Where(v => v.Date == move.From).OrderBy(v => v.CrewId).ThenBy(v => v.Sequence).ThenBy(v => v.Id).ToListAsync(ct);
+        var outcomes = await db.VisitOutcomes.Where(x => x.Date == move.From).ToListAsync(ct);
+        var done = outcomes.Where(x => x.Status == nameof(OutcomeStatus.Completed)).Select(x => x.CustomerId).ToHashSet();
+        var open = visits.Where(v => !done.Contains(v.CustomerId)).ToList();
+        if (open.Count == 0)
+            return new DayMoveResult(false, 0, "There are no open stops to move on that day.");
+
+        var customerIds = open.Select(v => v.CustomerId).ToList();
+        if (await db.Visits.AnyAsync(v => v.Date == move.To && customerIds.Contains(v.CustomerId), ct))
+            return new DayMoveResult(false, 0, "A customer already has a stop on the new day, so nothing was moved.");
+
+        var lastByCrew = await db.Visits.Where(v => v.Date == move.To)
+            .GroupBy(v => v.CrewId).Select(g => new { g.Key, Last = g.Max(v => v.Sequence) })
+            .ToDictionaryAsync(x => x.Key, x => x.Last, ct);
+
+        foreach (var visit in open)
+        {
+            var next = lastByCrew.GetValueOrDefault(visit.CrewId) + 1;
+            lastByCrew[visit.CrewId] = next;
+            visit.Date = move.To;
+            visit.Sequence = next;
+        }
+        await db.SaveChangesAsync(ct);
+
+        foreach (var crewId in open.Select(v => v.CrewId).Distinct())
+            await RenumberAsync(db, move.From, crewId, ct);
+
+        // Changes saved for the old day belong to that day only. Skipped stops are planned again on the new day.
+        await db.SavedVisitEdits.Where(x => x.Date == move.From && customerIds.Contains(x.CustomerId)).ExecuteDeleteAsync(ct);
+        await db.HandPlacedStops.Where(x => x.Date == move.From && customerIds.Contains(x.CustomerId)).ExecuteDeleteAsync(ct);
+
+        foreach (var outcome in outcomes.Where(x => !done.Contains(x.CustomerId)))
+        {
+            db.VisitOutcomes.Remove(outcome);
+            db.VisitOutcomes.Add(new VisitOutcome
+            {
+                Date = move.To,
+                CustomerId = outcome.CustomerId,
+                Status = nameof(OutcomeStatus.Rescheduled),
+                Reason = outcome.Reason
+            });
+        }
+
+        foreach (var customerId in customerIds)
+            await MarkHandPlacedAsync(db, move.To, customerId, ct);
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new DayMoveResult(true, open.Count, null);
+    }
+
     private static async Task RenumberAsync(RoutingDbContext db, DateOnly date, int crewId, CancellationToken ct)
     {
         var rest = await db.Visits
