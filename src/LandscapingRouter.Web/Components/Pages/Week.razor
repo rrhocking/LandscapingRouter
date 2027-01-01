@@ -229,6 +229,33 @@ else
 
                 <ShareBar What="day" Body="@ScheduleText.ForDay(ShareDayFor(shown))" Subject="@ScheduleText.DaySubject(shown)" />
 
+                @if (IsDemo)
+                {
+                    var rainTarget = StopMoveRules.NextWorkDay(shown);
+                    var rainOpen = OpenStopCount(shown);
+                    <div class="rain-day">
+                        @if (!confirmingMoveDay)
+                        {
+                            <button type="button" @onclick="() => confirmingMoveDay = true"
+                                    disabled="@(!Gate.IsUnlocked || rainTarget is null || rainOpen == 0)">Move day...</button>
+                            <span class="muted small">Rain? Moves every stop not yet completed to the next work day.</span>
+                        }
+                        else if (rainTarget is { } rainTo)
+                        {
+                            <p role="alert">
+                                Move @(rainOpen == 1 ? "1 stop" : rainOpen + " stops") from @DayText_(shown) to @DayText_(rainTo)? Completed stops stay on @DayText_(shown).
+                                The moved stops go after that day's own stops, with the same crews.
+                            </p>
+                            <button type="button" @onclick="() => MoveDayAsync(shown, rainTo)" disabled="@(!Gate.IsUnlocked)">Yes, move @(rainOpen == 1 ? "1 stop" : rainOpen + " stops")</button>
+                            <button type="button" @onclick="() => confirmingMoveDay = false">Cancel</button>
+                        }
+                    </div>
+                    @if (moveNotice is not null)
+                    {
+                        <p role="status">@moveNotice</p>
+                    }
+                }
+
                 @if (moveMessage is not null)
                 {
                     <p role="status" class="error">@moveMessage</p>
@@ -282,6 +309,8 @@ else
     private IReadOnlyDictionary<DateOnly, IReadOnlySet<int>> handPlaced = new Dictionary<DateOnly, IReadOnlySet<int>>();
     private string? statusMessage;
     private string? moveMessage;
+    private string? moveNotice;
+    private bool confirmingMoveDay;
     private string? memberMessage;
     private string? proposalMessage;
     private IReadOnlyDictionary<DateOnly, IReadOnlyDictionary<int, StopOutcome>> outcomes = new Dictionary<DateOnly, IReadOnlyDictionary<int, StopOutcome>>();
@@ -336,6 +365,8 @@ else
         activeDay = day;
         memberMessage = null;
         moveMessage = null;
+        moveNotice = null;
+        confirmingMoveDay = false;
         proposalMessage = null;
     }
 
@@ -482,6 +513,55 @@ else
             Edits.Remove(before.Date, before.CustomerId);
 
         moveMessage = null;
+        await LoadAsync(quiet: true);
+    }
+
+    private static string DayText_(DateOnly date) => date.ToString("dddd, MMMM d", CultureInfo.InvariantCulture);
+
+    // Stops of a day that are not marked completed: the ones a rain-day move would take.
+    private int OpenStopCount(DateOnly date)
+    {
+        var marks = OutcomesOn(date);
+        return GroupsFor(date).SelectMany(g => g.Visits)
+            .Count(v => !(marks.TryGetValue(v.CustomerId, out var outcome) && outcome.Status == OutcomeStatus.Completed));
+    }
+
+    private async Task MoveDayAsync(DateOnly from, DateOnly to)
+    {
+        if (!IsDemo)
+            return;
+
+        // The unlock runs out after a while. Check again here, on the server, right before anything is changed.
+        if (!Gate.IsUnlocked)
+        {
+            moveMessage = "Moving is locked. Click Edit and enter the passphrase first.";
+            confirmingMoveDay = false;
+            return;
+        }
+
+        // The target must be the next work day; the repository checks the days and the customers again.
+        if (StopMoveRules.NextWorkDay(from) != to)
+        {
+            moveMessage = "Stops can only move to the next work day.";
+            confirmingMoveDay = false;
+            return;
+        }
+
+        var customerIds = GroupsFor(from).SelectMany(g => g.Visits).Select(v => v.CustomerId).ToList();
+        var result = await MoveRepository.MoveDayAsync(new DayMove(from, to));
+        confirmingMoveDay = false;
+        if (!result.Moved)
+        {
+            moveNotice = null;
+            moveMessage = result.Error;
+            return;
+        }
+
+        foreach (var customerId in customerIds)
+            Edits.Remove(from, customerId);
+
+        moveMessage = null;
+        moveNotice = $"Moved {(result.Count == 1 ? "1 stop" : result.Count + " stops")} from {DayText_(from)} to {DayText_(to)}.";
         await LoadAsync(quiet: true);
     }
 
