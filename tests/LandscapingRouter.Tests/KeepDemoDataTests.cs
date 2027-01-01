@@ -65,7 +65,7 @@ public sealed class KeepDemoDataTests : IDisposable
     }
 
     [Fact]
-    public async Task ASavedDatabaseMissingATableIsResetInsteadOfBreaking()
+    public async Task ASavedDatabaseMissingATableIsUpgradedAndEditsAreKept()
     {
         await using (var first = await StartAsync(keep: true))
         {
@@ -75,9 +75,40 @@ public sealed class KeepDemoDataTests : IDisposable
         }
 
         await using var second = await StartAsync(keep: true);
-        Assert.NotEqual("Changed by hand", await FirstCustomerNameAsync(second));
+        Assert.Equal("Changed by hand", await FirstCustomerNameAsync(second)); // nothing lost
         await using var check = await second.GetRequiredService<IDbContextFactory<RoutingDbContext>>().CreateDbContextAsync();
-        Assert.False(await check.VisitOutcomes.AnyAsync()); // the table exists again and can be read
+        Assert.False(await check.VisitOutcomes.AnyAsync()); // the missing table exists again and can be used
+    }
+
+    [Fact]
+    public async Task ASavedDatabaseMissingAColumnGetsItAndEditsAreKept()
+    {
+        await using (var first = await StartAsync(keep: true))
+        {
+            await RenameFirstCustomerAsync(first, "Changed by hand");
+            await using var db = await first.GetRequiredService<IDbContextFactory<RoutingDbContext>>().CreateDbContextAsync();
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE VisitOutcomes DROP COLUMN ActualMinutes");
+        }
+
+        await using var second = await StartAsync(keep: true);
+        Assert.Equal("Changed by hand", await FirstCustomerNameAsync(second));
+        await using var check = await second.GetRequiredService<IDbContextFactory<RoutingDbContext>>().CreateDbContextAsync();
+        Assert.False(await check.VisitOutcomes.AnyAsync()); // reading the column that was added back works
+    }
+
+    [Fact]
+    public async Task ASavedDatabaseThatCannotBeUpgradedIsResetInsteadOfBreaking()
+    {
+        await using (var first = await StartAsync(keep: true))
+        {
+            await RenameFirstCustomerAsync(first, "Changed by hand");
+            await using var db = await first.GetRequiredService<IDbContextFactory<RoutingDbContext>>().CreateDbContextAsync();
+            await db.Database.ExecuteSqlRawAsync("DROP TABLE Visits");
+            await db.Database.ExecuteSqlRawAsync("CREATE TABLE Visits (Other INTEGER)"); // key column missing: not fixable
+        }
+
+        await using var second = await StartAsync(keep: true);
+        Assert.NotEqual("Changed by hand", await FirstCustomerNameAsync(second));
     }
 
     public void Dispose()

@@ -241,6 +241,8 @@ when it is empty. Two things to know:
 - The database file must be somewhere that survives a restart or deploy. Locally `demo.db` is fine. On Azure App Service,
   also set `ConnectionStrings__Default` to a path under `/home`, for example `Data Source=/home/data/demo.db` (create the
   folder once), because the app's own folder is replaced on every deploy.
-- If a new version of the app adds a table or column, the saved database no longer matches. The app notices at start,
-  logs a warning, and resets the Demo database (fake data only). Turn the setting off, or delete the file, to get the
-  fresh sample data again at any time. It is ignored in Private mode, and it is off by default.
+- **New builds keep your edits.** If a new version of the app adds a table or column, the app notices at start and adds
+  just what is missing to the saved database (nothing is removed or changed), so settings such as an employee's
+  Active/Inactive stay after a deploy. Only if that cannot be done safely does it log a warning and reset the Demo
+  database (fake data only). Turn the setting off, or delete the file, to get the fresh sample data again at any time.
+  It is ignored in Private mode, and it is off by default.
