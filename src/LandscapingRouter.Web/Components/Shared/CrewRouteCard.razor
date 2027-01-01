@@ -26,6 +26,17 @@
         <input type="checkbox" @bind="showDirections" disabled="@(road?.HasDirections != true)" />
         Written directions
     </label>
+    <span class="directions-language">
+        <DirectionsLanguagePicker Value="language" ValueChanged="LanguageChangedAsync" Disabled="@(road?.HasDirections != true)" />
+        @if (spanishLoading)
+        {
+            <span class="muted small" role="status">Loading Spanish directions...</span>
+        }
+        else if (spanishFailed && language.NeedsSpanish())
+        {
+            <span class="muted small" role="status">Spanish directions are not available right now.</span>
+        }
+    </span>
 
     <div class="two-col">
         <div class="table-wrap">
@@ -49,7 +60,7 @@
                         </tr>
                         <tr class="route-next">
                             <td></td>
-                            <td colspan="@Span"><NextStopDetails Leg="directions[0]" ShowDirections="true" Foldable="true" /></td>
+                            <td colspan="@Span"><NextStopDetails Leg="directions[0]" ShowDirections="true" Foldable="true" Language="language" /></td>
                         </tr>
                     }
                     @foreach (var v in Visits)
@@ -153,7 +164,7 @@
                         {
                             <tr class="route-next">
                                 <td></td>
-                                <td colspan="@Span"><NextStopDetails Leg="directions[legNumber]" ShowDirections="true" Foldable="true" /></td>
+                                <td colspan="@Span"><NextStopDetails Leg="directions[legNumber]" ShowDirections="true" Foldable="true" Language="language" /></td>
                             </tr>
                         }
                     }
@@ -278,6 +289,58 @@
     private readonly string headingId = "crew-" + Guid.NewGuid().ToString("N")[..8];
 
     private bool showDirections;
+
+    // The language of the written steps. Spanish is a second request to the routing service, made only when asked for.
+    private DirectionsLanguage language = DirectionsLanguage.English;
+    private bool spanishLoading;
+    private bool spanishFailed;
+
+    private async Task LanguageChangedAsync(DirectionsLanguage chosen)
+    {
+        language = chosen;
+        await EnsureSpanishAsync(locations, lookup?.Token ?? CancellationToken.None);
+    }
+
+    private async Task EnsureSpanishAsync(List<GeoPoint> forStops, CancellationToken ct)
+    {
+        var forRoad = road;
+        if (!language.NeedsSpanish() || forRoad is null || forRoad.HasSpanish || spanishLoading || forStops.Count == 0)
+            return;
+
+        spanishLoading = true;
+        spanishFailed = false;
+        try
+        {
+            var depot = Options.Value.Depot;
+            var waypoints = new List<GeoPoint>(forStops.Count + 2) { depot };
+            waypoints.AddRange(forStops);
+            waypoints.Add(depot);
+
+            var steps = await RoadRouter.GetSpanishStepsAsync(waypoints, ct);
+
+            // Ignore the answer if the stops or the route changed while it was on its way.
+            if (ct.IsCancellationRequested || !ReferenceEquals(forStops, locations) || !ReferenceEquals(forRoad, road))
+                return;
+
+            if (steps is null || steps.Count != forRoad.LegsKm.Count)
+                spanishFailed = true;
+            else
+                road = forRoad with { LegStepsSpanish = steps };
+        }
+        catch (OperationCanceledException)
+        {
+            // The tab was closed or the day changed.
+        }
+        catch (Exception)
+        {
+            spanishFailed = true; // the English steps are still there
+        }
+        finally
+        {
+            spanishLoading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
     private bool DirectionsOn => showDirections && road?.HasDirections == true;
 
     private IReadOnlyList<Visit>? loadedFor;
@@ -311,6 +374,8 @@
 
         CancelLookup();
         road = null;
+        spanishLoading = false;
+        spanishFailed = false;
         stops = Visits.Where(v => v.Customer is not null).Select(v => v.Customer!).ToList();
         locations = stops.Select(c => c.Location).ToList();
         serviceMinutes = stops.Sum(c => MinutesFor(c));
@@ -343,6 +408,7 @@
             road = found;
             UpdateMiles();
             await InvokeAsync(StateHasChanged);
+            await EnsureSpanishAsync(forStops, ct); // Spanish was already chosen for this card, so fetch it for the new route too
         }
         catch (OperationCanceledException)
         {

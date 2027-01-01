@@ -40,7 +40,7 @@
                     <td colspan="4">Start at the depot</td>
                 </tr>
                 @* Leg 0 is the drive from the depot to the first stop. *@
-                <NextStopRow Leg="legs[0]" ShowDirections="ShowDirections" />
+                <NextStopRow Leg="legs[0]" ShowDirections="ShowDirections" Language="Language" />
                 @for (var i = 0; i < rows.Count; i++)
                 {
                     var row = rows[i];
@@ -56,7 +56,7 @@
                         <td>@Edits.Notes(Date, row.Customer)</td>
                     </tr>
                     @* The drive after stop i is leg i + 1: to the next stop, or back to the depot after the last one. *@
-                    <NextStopRow Leg="legs[i + 1]" ShowDirections="ShowDirections" />
+                    <NextStopRow Leg="legs[i + 1]" ShowDirections="ShowDirections" Language="Language" />
                 }
                 <tr class="print-depot">
                     <td></td><td></td>
@@ -89,6 +89,9 @@
 
     /// <summary>Also print the written turn-by-turn steps. Only possible when a road route with steps exists.</summary>
     [Parameter] public bool ShowDirections { get; set; }
+
+    /// <summary>The language of the printed steps: English, Spanish, or both.</summary>
+    [Parameter] public DirectionsLanguage Language { get; set; } = DirectionsLanguage.English;
 
     private List<Row> rows = [];
     private IReadOnlyList<DirectionsLeg> legs = [];

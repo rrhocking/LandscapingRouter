@@ -290,3 +290,6 @@ tr.editing td { border-bottom: none; }
 .editor-row .edit-panel h3 { margin: 0 0 .75rem; }
 .rain-day { margin: .5rem 0; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .rain-day p { flex-basis: 100%; margin: 0; }
+.directions-language { margin-left: .75rem; }
+.directions-language select { margin-left: .25rem; }
+.print-steps .step-es { display: block; font-style: italic; }

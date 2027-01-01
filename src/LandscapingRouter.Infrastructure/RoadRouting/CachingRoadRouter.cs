@@ -32,6 +32,27 @@ public sealed class CachingRoadRouter(IRoadRouter inner, TimeProvider clock) : I
         return route;
     }
 
+    private sealed record SpanishEntry(IReadOnlyList<IReadOnlyList<RoadStep>>? Steps, DateTimeOffset Expires);
+
+    private readonly ConcurrentDictionary<string, SpanishEntry> spanishEntries = new();
+
+    /// <summary>Spanish steps are remembered the same way, so choosing Spanish again for the same day costs no request.</summary>
+    public async Task<IReadOnlyList<IReadOnlyList<RoadStep>>?> GetSpanishStepsAsync(IReadOnlyList<GeoPoint> waypoints, CancellationToken ct = default)
+    {
+        var key = string.Join(';', waypoints.Select(p => FormattableString.Invariant($"{p.Latitude:0.00000},{p.Longitude:0.00000}")));
+
+        if (spanishEntries.TryGetValue(key, out var hit) && hit.Expires > clock.GetUtcNow())
+            return hit.Steps;
+
+        var steps = await inner.GetSpanishStepsAsync(waypoints, ct);
+
+        var now = clock.GetUtcNow();
+        if (spanishEntries.Count >= MaxEntries)
+            spanishEntries.Clear(); // a hard cap, so the cache can never grow without limit
+        spanishEntries[key] = new SpanishEntry(steps, now + (steps is null ? KeepNotFound : KeepFound));
+        return steps;
+    }
+
     private void Remember(string key, RoadRoute? route)
     {
         var now = clock.GetUtcNow();

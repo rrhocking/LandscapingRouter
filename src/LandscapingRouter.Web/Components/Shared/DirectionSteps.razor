@@ -1,16 +1,45 @@
 @* The written turn-by-turn steps of one drive. Shows nothing unless directions were asked for. The wording comes back
-   from the routing service, so it is written with normal Razor output, which HTML-encodes it. *@
+   from the routing service, so it is written with normal Razor output, which HTML-encodes it.
+   Language: English, Spanish, or both (each English step with its Spanish line under it). *@
 
 @if (ShowDirections)
 {
-    if (Steps.Count > 0)
+    if (Language == DirectionsLanguage.Spanish)
     {
+        if (StepsSpanish.Count > 0)
+        {
+            <ol class="print-steps" lang="es">
+                @foreach (var step in StepsSpanish)
+                {
+                    <li>@StepText(step)</li>
+                }
+            </ol>
+        }
+        else
+        {
+            <div class="print-steps-none" lang="es">Las direcciones escritas en español no están disponibles para este tramo.</div>
+        }
+    }
+    else if (Steps.Count > 0)
+    {
+        // Both languages line up step by step when they describe the same route, so each step gets its Spanish line under it.
+        var together = Language == DirectionsLanguage.Both && StepsSpanish.Count == Steps.Count;
         <ol class="print-steps">
-            @foreach (var step in Steps)
+            @for (var i = 0; i < Steps.Count; i++)
             {
-                <li>@StepText(step)</li>
+                <li>
+                    @StepText(Steps[i])
+                    @if (together)
+                    {
+                        <span class="step-es" lang="es">@StepText(StepsSpanish[i])</span>
+                    }
+                </li>
             }
         </ol>
+        if (Language == DirectionsLanguage.Both && !together)
+        {
+            <div class="print-steps-none" lang="es">Las direcciones en español no están disponibles para este tramo.</div>
+        }
     }
     else
     {
@@ -20,6 +49,10 @@
 
 @code {
     [Parameter] public IReadOnlyList<RoadStep> Steps { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<RoadStep> StepsSpanish { get; set; } = [];
+
+    [Parameter] public DirectionsLanguage Language { get; set; } = DirectionsLanguage.English;
 
     [Parameter] public bool ShowDirections { get; set; }
 
