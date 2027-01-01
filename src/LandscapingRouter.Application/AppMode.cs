@@ -25,4 +25,12 @@ public sealed class AppOptions
     /// to turn it off, for example if real customer locations should not be shown on an outside map.
     /// </summary>
     public bool ShowStreetMap { get; init; } = true;
+
+    /// <summary>
+    /// Demo only. False (the default): the Demo database is wiped and re-seeded on every start, so the public demo always
+    /// begins the same. True (App:KeepDemoData): the Demo database is kept between starts, so edits on the Customers,
+    /// Employees, Crews and plan pages stay, which makes testing easier. It is still wiped and re-seeded if the saved
+    /// database does not match the current version of the app (a new table or column). Ignored in Private mode.
+    /// </summary>
+    public bool KeepDemoData { get; init; }
 }
