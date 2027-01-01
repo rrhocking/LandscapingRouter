@@ -11,8 +11,16 @@ public sealed record RoadRoute(
     IReadOnlyList<GeoPoint> Path,
     IReadOnlyList<double> LegsKm,
     IReadOnlyList<double> LegsMinutes,
-    IReadOnlyList<IReadOnlyList<RoadStep>>? LegSteps = null)
+    IReadOnlyList<IReadOnlyList<RoadStep>>? LegSteps = null,
+    IReadOnlyList<IReadOnlyList<RoadStep>>? LegStepsSpanish = null)
 {
+    /// <summary>Are the Spanish written steps loaded for this route? They are only asked for when someone chooses Spanish.</summary>
+    public bool HasSpanish => LegStepsSpanish is not null && LegStepsSpanish.Count == LegsKm.Count;
+
+    /// <summary>The Spanish steps for one leg. Empty when they were not loaded, or the leg number is out of range.</summary>
+    public IReadOnlyList<RoadStep> StepsSpanishFor(int leg) =>
+        LegStepsSpanish is not null && leg >= 0 && leg < LegStepsSpanish.Count ? LegStepsSpanish[leg] : [];
+
     public double TotalKm => LegsKm.Sum();
 
     public double TotalMinutes => LegsMinutes.Sum();

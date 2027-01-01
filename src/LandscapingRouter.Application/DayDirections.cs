@@ -8,7 +8,8 @@ public sealed record DirectionsLeg(
     string? Address,
     double Miles,
     double? Minutes,
-    IReadOnlyList<RoadStep> Steps);
+    IReadOnlyList<RoadStep> Steps,
+    IReadOnlyList<RoadStep>? StepsSpanish = null);
 
 /// <summary>
 /// Puts together the drives of one day for the screen and the printed sheet, so both show the same thing.
@@ -41,10 +42,12 @@ public static class DayDirections
 
             double? minutes = null;
             IReadOnlyList<RoadStep> steps = [];
+            IReadOnlyList<RoadStep> stepsSpanish = [];
             if (byRoad)
             {
                 minutes = road!.LegsMinutes[leg];
                 steps = road.StepsFor(leg);
+                stepsSpanish = road.StepsSpanishFor(leg);
             }
 
             legs.Add(new DirectionsLeg(
@@ -52,7 +55,8 @@ public static class DayDirections
                 customer?.Address,
                 RouteMetrics.KmToMiles(km[leg]),
                 minutes,
-                steps));
+                steps,
+                stepsSpanish));
         }
 
         return legs;

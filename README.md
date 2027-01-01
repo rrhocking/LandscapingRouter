@@ -129,6 +129,11 @@ and shows road distance and drive time.
   miles, and the drive time when road routing is on). The **Written directions** box next to the button adds the
   turn-by-turn steps to the sheet and to the Route order table, where each step list can be folded. The box needs road
   routing and is greyed out without it.
+  **Language:** next to that box, a **Language** list switches the written steps between **English**, **Español** and
+  **English and Español** (each English step with its Spanish line under it). It is on the Day plan page and on each crew
+  on the Week plan, and the printed sheet follows the choice. Spanish comes from the routing service as a second request
+  that is made only when Español or both is chosen (and remembered for the same day), so it also counts toward the
+  request limits. If Spanish is not available the sheet says so in Spanish and the English steps stay.
   In the Route order table the **Time** and **Notes** of each stop can be edited. The change shows on screen and on the
   printed sheet, applies to that stop on that day only, and stays while you move between days. On its own it is not
   saved: a page refresh clears it, and **Reset edits** puts the day's original values back. Edits belong to the browser

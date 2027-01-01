@@ -5,7 +5,7 @@
     <td></td>
     <td></td>
     <td colspan="4">
-        <NextStopDetails Leg="Leg" ShowDirections="ShowDirections" />
+        <NextStopDetails Leg="Leg" ShowDirections="ShowDirections" Language="Language" />
     </td>
 </tr>
 
@@ -13,4 +13,6 @@
     [Parameter, EditorRequired] public DirectionsLeg Leg { get; set; } = default!;
 
     [Parameter] public bool ShowDirections { get; set; }
+
+    [Parameter] public DirectionsLanguage Language { get; set; } = DirectionsLanguage.English;
 }

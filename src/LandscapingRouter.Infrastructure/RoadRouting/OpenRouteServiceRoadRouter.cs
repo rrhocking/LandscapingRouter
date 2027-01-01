@@ -28,7 +28,15 @@ public sealed class OpenRouteServiceRoadRouter(
     private const string DirectionsPath = "v2/directions/driving-car/geojson";
     private const long MaxResponseBytes = 5 * 1024 * 1024;
 
-    public async Task<RoadRoute?> GetRouteAsync(IReadOnlyList<GeoPoint> waypoints, CancellationToken ct = default)
+    public Task<RoadRoute?> GetRouteAsync(IReadOnlyList<GeoPoint> waypoints, CancellationToken ct = default) =>
+        RequestAsync(waypoints, language: null, ct);
+
+    /// <summary>The same request with the service's language set to Spanish ("es"). Only the written steps are used.</summary>
+    public async Task<IReadOnlyList<IReadOnlyList<RoadStep>>?> GetSpanishStepsAsync(IReadOnlyList<GeoPoint> waypoints, CancellationToken ct = default) =>
+        (await RequestAsync(waypoints, language: "es", ct))?.LegSteps;
+
+    // The language is one of the app's own fixed codes, never text from a visitor.
+    private async Task<RoadRoute?> RequestAsync(IReadOnlyList<GeoPoint> waypoints, string? language, CancellationToken ct)
     {
         if (waypoints.Count < 2 || waypoints.Count > MaxWaypoints)
             return null;
@@ -42,13 +50,16 @@ public sealed class OpenRouteServiceRoadRouter(
         try
         {
             // The service wants longitude first, then latitude.
-            var body = JsonSerializer.Serialize(new
+            var fields = new Dictionary<string, object>
             {
-                coordinates = waypoints.Select(p => new[] { p.Longitude, p.Latitude }),
-                // Turn-by-turn text is not used, but the service only includes the per-leg totals ("segments") when
-                // instructions are on. With them off, version 10.x of the service leaves "segments" out entirely.
-                instructions = true
-            });
+                ["coordinates"] = waypoints.Select(p => new[] { p.Longitude, p.Latitude }).ToList(),
+                // The service only includes the per-leg totals ("segments") when instructions are on. With them off,
+                // version 10.x of the service leaves "segments" out entirely.
+                ["instructions"] = true
+            };
+            if (language is not null)
+                fields["language"] = language;
+            var body = JsonSerializer.Serialize(fields);
 
             using var request = new HttpRequestMessage(HttpMethod.Post, DirectionsPath)
             {

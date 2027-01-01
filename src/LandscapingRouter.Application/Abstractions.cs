@@ -127,4 +127,12 @@ public interface IRoadRouter
     /// Throws <see cref="OperationCanceledException"/> only when the caller cancels.
     /// </summary>
     Task<RoadRoute?> GetRouteAsync(IReadOnlyList<GeoPoint> waypoints, CancellationToken ct = default);
+
+    /// <summary>
+    /// The written steps of the same route in Spanish, one list per leg. Only asked for when someone chooses Spanish,
+    /// because it is a second request to the routing service. Null when there is no answer (routing off, failure, or
+    /// the answer does not match the route). Routers that cannot do this keep the default, which is "no answer".
+    /// </summary>
+    Task<IReadOnlyList<IReadOnlyList<RoadStep>>?> GetSpanishStepsAsync(IReadOnlyList<GeoPoint> waypoints, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<IReadOnlyList<RoadStep>>?>(null);
 }
